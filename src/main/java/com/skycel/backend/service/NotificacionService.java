@@ -45,6 +45,13 @@ public class NotificacionService {
         }
     }
 
+    /** Avisa a la administración: todos los ADMIN y ROOT activos. */
+    @Transactional
+    public void notificarAdministradores(String tipo, String titulo, String ruta) {
+        notificarRol(Rol.ADMIN, tipo, titulo, ruta);
+        notificarRol(Rol.ROOT, tipo, titulo, ruta);
+    }
+
     /** Avisa a una sola persona. */
     @Transactional
     public void notificarUsuario(Usuario destino, String tipo, String titulo, String ruta) {
@@ -91,6 +98,25 @@ public class NotificacionService {
             n.setFechaLeida(LocalDateTime.now());
             notificacionRepository.save(n);
         }
+    }
+
+    /**
+     * Marca como leídos solo los avisos de la lista (los que la pantalla ya mostró). Distinto a «marcar todas»: un aviso que llega
+     * mientras la pantalla está abierta no se pierde sin haberse visto. Los que no son del usuario se ignoran.
+     */
+    @Transactional
+    public int marcarLeidas(List<Integer> ids, String username) {
+        if (ids == null || ids.isEmpty()) return 0;
+        Usuario u = usuarioPorUsername(username);
+        List<Notificacion> pendientes = notificacionRepository.findByIdnotificacionInAndUsuarioDestino_Idusuario(ids, u.getIdusuario())
+                .stream().filter(n -> !Boolean.TRUE.equals(n.getLeida())).toList();
+        LocalDateTime ahora = LocalDateTime.now();
+        for (Notificacion n : pendientes) {
+            n.setLeida(true);
+            n.setFechaLeida(ahora);
+        }
+        notificacionRepository.saveAll(pendientes);
+        return pendientes.size();
     }
 
     @Transactional

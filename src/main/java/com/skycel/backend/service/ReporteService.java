@@ -54,6 +54,12 @@ public class ReporteService {
     /** A quiénes puede reportar este usuario: su propia sucursal (encargado) o la(s) que pida (ROOT/ADMIN). */
     record Alcance(List<Tienda> tiendas, List<Integer> codtis, Map<Integer, String> nombrePorCodti) {}
 
+    /** ¿Este usuario ve todo el negocio (administrador)? Solo él tiene una vista «Empresa» con los gastos generales. */
+    boolean veTodoElNegocio(String username) {
+        return usuarioRepository.findByUsername(username)
+                .map(u -> u.getRol() == Rol.ROOT || u.getRol() == Rol.ADMIN).orElse(false);
+    }
+
     Alcance alcance(Integer codti, String username) {
         Usuario usuario = usuarioRepository.findByUsername(username)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario autenticado no encontrado"));

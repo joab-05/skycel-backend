@@ -47,12 +47,15 @@ public class ReporteResultadosService {
     private final DevolucionRepository devolucionRepository;
     private final ProductoRepository productoRepository;
     private final MovimientoInventarioRepository movimientoInventarioRepository;
+    private final GastoFijoService gastoFijoService;
 
     // ── Estado de resultados ─────────────────────────────────────────────────
 
     @Transactional(readOnly = true)
     public Map<String, Object> estadoResultados(LocalDate desde, LocalDate hasta, Integer codti, String username) {
         ReporteService.Alcance alc = reporteService.alcance(codti, username);
+        // La vista de toda la empresa (administrador sin elegir sucursal) suma también los gastos generales; la de una sucursal, no
+        boolean empresa = codti == null && reporteService.veTodoElNegocio(username);
         LocalDate fHasta = hasta != null ? hasta : LocalDate.now();
         LocalDate fDesde = desde != null ? desde : fHasta.withDayOfMonth(1);
         validarRango(fDesde, fHasta);
@@ -66,12 +69,14 @@ public class ReporteResultadosService {
         r.put("hasta", fHasta);
         r.put("anteriorDesde", antDesde);
         r.put("anteriorHasta", antHasta);
-        r.put("actual", resultadosPeriodo(fDesde, fHasta, alc.codtis()));
-        r.put("anterior", resultadosPeriodo(antDesde, antHasta, alc.codtis()));
+        r.put("actual", resultadosPeriodo(fDesde, fHasta, alc.codtis(), empresa, alc.nombrePorCodti()));
+        r.put("anterior", resultadosPeriodo(antDesde, antHasta, alc.codtis(), empresa, alc.nombrePorCodti()));
+        r.put("incluyeGastosGenerales", empresa);
         return r;
     }
 
-    private Map<String, Object> resultadosPeriodo(LocalDate desde, LocalDate hasta, List<Integer> codtis) {
+    private Map<String, Object> resultadosPeriodo(LocalDate desde, LocalDate hasta, List<Integer> codtis, boolean empresa,
+                                                  Map<Integer, String> nombres) {
         LocalDateTime d = desde.atStartOfDay();
         LocalDateTime h = hasta.atTime(LocalTime.of(23, 59, 59));
 
@@ -117,7 +122,21 @@ public class ReporteResultadosService {
                     listaGastos.add(g);
                 });
         BigDecimal totalGastos = gastos.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal utilidadNeta = utilidadBruta.subtract(totalGastos);
+
+        // Gastos fijos mensuales (renta, luz...): la parte de cada uno que cae en el periodo. En la vista de toda la empresa cada renglón
+        // dice a quién pertenece (una sucursal o la empresa) porque «Renta» puede repetirse.
+        List<Map<String, Object>> listaFijos = new ArrayList<>();
+        BigDecimal totalFijos = BigDecimal.ZERO;
+        for (GastoFijoService.Prorrateado p : gastoFijoService.prorrateados(desde, hasta, codtis, empresa)) {
+            String ambito = p.gasto().getCodti() == null ? GastoFijoService.EMPRESA : nombres.getOrDefault(p.gasto().getCodti(), "Sucursal " + p.gasto().getCodti());
+            Map<String, Object> g = new LinkedHashMap<>();
+            g.put("concepto", empresa ? p.gasto().getConcepto() + " · " + ambito : p.gasto().getConcepto());
+            g.put("monto", dinero(p.monto()));
+            listaFijos.add(g);
+            totalFijos = totalFijos.add(p.monto());
+        }
+        listaFijos.sort((a, b) -> ((BigDecimal) b.get("monto")).compareTo((BigDecimal) a.get("monto")));
+        BigDecimal utilidadNeta = utilidadBruta.subtract(totalGastos).subtract(totalFijos);
 
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("numVentas", numVentas);
@@ -129,6 +148,8 @@ public class ReporteResultadosService {
         m.put("margenBruto", margen(utilidadBruta, ventasNetas));
         m.put("gastos", listaGastos);
         m.put("totalGastos", dinero(totalGastos));
+        m.put("gastosFijos", listaFijos);
+        m.put("totalGastosFijos", dinero(totalFijos));
         m.put("utilidadNeta", dinero(utilidadNeta));
         m.put("margenNeto", margen(utilidadNeta, ventasNetas));
         m.put("retiros", dinero(retiros));

@@ -50,6 +50,16 @@ public class NotificacionController {
         return ResponseEntity.noContent().build();
     }
 
+    @Operation(summary = "Marcar como leídas las notificaciones de la lista", description = "Las pantallas lo usan al mostrar los avisos: así quedan leídos en todos los dispositivos.")
+    @SecurityRequirement(name = "Bearer Authentication")
+    @PatchMapping("/leer-varias")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<Void> marcarLeidas(@RequestBody List<Integer> ids, @AuthenticationPrincipal UserDetails user) {
+        if (ids != null && ids.size() > 200) return ResponseEntity.badRequest().build();
+        notificacionService.marcarLeidas(ids, user.getUsername());
+        return ResponseEntity.noContent().build();
+    }
+
     @Operation(summary = "Marcar todas mis notificaciones como leídas")
     @SecurityRequirement(name = "Bearer Authentication")
     @PatchMapping("/leer-todas")

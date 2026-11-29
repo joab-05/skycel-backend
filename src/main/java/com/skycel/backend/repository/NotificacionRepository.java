@@ -14,4 +14,7 @@ public interface NotificacionRepository extends JpaRepository<Notificacion, Inte
     List<Notificacion> findTop100ByUsuarioDestino_IdusuarioOrderByFechaCreacionDesc(Integer idusuario);
 
     long countByUsuarioDestino_IdusuarioAndLeidaFalse(Integer idusuario);
+
+    /** Solo las de este usuario: marcar por lista nunca toca avisos de otra persona. */
+    List<Notificacion> findByIdnotificacionInAndUsuarioDestino_Idusuario(java.util.Collection<Integer> ids, Integer idusuario);
 }

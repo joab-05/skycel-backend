@@ -27,8 +27,10 @@ public class CuentaPorCobrarService {
     private final UsuarioRepository         usuarioRepository;
     private final VentaRepository           ventaRepository;
     private final MovimientoCajaService     movimientoCajaService;
+    private final NotificacionService       notificacionService;
 
     private static final byte METODO_EFECTIVO = 1;
+    private static final byte METODO_TRANSFERENCIA = 3;
 
     /** Plazo por defecto de una venta a crédito cuando no se indica fecha de vencimiento. */
     public static final int DIAS_CREDITO_DEFAULT = 30;
@@ -211,6 +213,13 @@ public class CuentaPorCobrarService {
         // Solo el efectivo entra a la caja (tarjeta/transferencia/PayJoy no pasan por el cajón)
         if (pago.getMetodoPago() != null && pago.getMetodoPago() == METODO_EFECTIVO) {
             movimientoCajaService.registrarAbonoCuenta(idCaja, cpc, pago, usuario, fecha);
+        } else if (pago.getMetodoPago() != null && pago.getMetodoPago() == METODO_TRANSFERENCIA) {
+            // La transferencia tampoco entra al cajón: se le avisa a la administración para que la pueda cotejar con el banco
+            String cliente = cpc.getCliente() != null ? cpc.getCliente().getNombreCompleto() : "un cliente";
+            String tienda = cpc.getVenta() != null && cpc.getVenta().getTienda() != null ? " · " + cpc.getVenta().getTienda().getNombre() : "";
+            notificacionService.notificarAdministradores("ABONO_TRANSFERENCIA",
+                    VentaService.recortarAviso("Abono por transferencia de " + VentaService.dineroAviso(monto) + " de " + cliente
+                            + tienda + " · registró " + usuario.getNombreCompleto() + " · cuenta #" + cpc.getIdcuenta()), "#/cxc");
         }
 
         // Actualizar monto pagado y estado

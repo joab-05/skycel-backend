@@ -84,6 +84,7 @@ public class VentaService {
     private final SolicitudDescuentoService solicitudDescuentoService;
     private final ConfiguracionNegocioService configuracionNegocioService;
     private final PermisoService permisoService;
+    private final NotificacionService notificacionService;
 
     // ── Crear venta ──────────────────────────────────────────────────────────
 
@@ -334,7 +335,56 @@ public class VentaService {
             cuentaPorCobrarService.crearDesdeVenta(venta, total.subtract(montoAbonado), dto.getFechaVencimientoCredito());
         }
 
+        // 6) Lo que no pasa por el cajón (PayJoy y transferencias) se le avisa a la administración para que lo pueda verificar.
+        avisarALaAdministracion(venta, dto, lineas, tienda, vendedor, hayPayjoy, montoAbonado, offline);
+
         return toResponseDto(venta, detallesGuardados);
+    }
+
+    /**
+     * Avisa a los administradores de una venta con crédito PayJoy y de lo que se cobró por transferencia (solo la parte pagada
+     * así, si el pago fue Mixto). Ninguno de los dos entra al cajón, así que el aviso es la forma de cotejarlos con la plataforma
+     * de PayJoy y con el banco. Son dos avisos distintos si la misma venta tiene ambas cosas.
+     */
+    private void avisarALaAdministracion(Venta venta, VentaRequestDto dto, List<LineaResuelta> lineas, Tienda tienda, Usuario vendedor,
+                                         boolean hayPayjoy, BigDecimal montoAbonado, boolean offline) {
+        String cierre = " · " + tienda.getNombre() + " · vendió " + vendedor.getNombreCompleto()
+                + (offline ? " (se envió desde un equipo sin conexión)" : "") + " · venta #" + venta.getIdventa();
+        if (hayPayjoy) {
+            String equipos = lineas.stream().filter(l -> l.enganchePayjoy != null).map(l -> {
+                String nombre = l.productoMaster != null ? l.productoMaster.getNombreBase() : "Equipo";
+                String plazo = l.plazoMesesPayjoy != null ? ", " + l.plazoMesesPayjoy + " meses" : "";
+                return nombre + " (enganche " + dineroAviso(l.enganchePayjoy) + plazo + ")";
+            }).collect(Collectors.joining("; "));
+            notificacionService.notificarAdministradores("VENTA_PAYJOY", recortarAviso("Venta a crédito con PayJoy: " + equipos + cierre), "#/caja");
+        }
+        BigDecimal porTransferencia = BigDecimal.ZERO;
+        List<String> folios = new ArrayList<>();
+        if (dto.getMetodoPago() != null && dto.getMetodoPago() == METODO_TRANSFERENCIA) {
+            porTransferencia = montoAbonado;
+        } else if (dto.getMetodoPago() != null && dto.getMetodoPago() == METODO_MIXTO && dto.getPagos() != null) {
+            for (VentaPagoDetalleRequestDto p : dto.getPagos()) {
+                if (p.getMetodoPago() == null || p.getMetodoPago() != METODO_TRANSFERENCIA) continue;
+                porTransferencia = porTransferencia.add(p.getMonto());
+                if (p.getFolioOperacion() != null && !p.getFolioOperacion().isBlank()) folios.add(p.getFolioOperacion().trim());
+            }
+        }
+        if (porTransferencia.signum() > 0) {
+            String referencia = folios.isEmpty() ? "" : " (referencia " + String.join(", ", folios) + ")";
+            notificacionService.notificarAdministradores("VENTA_TRANSFERENCIA",
+                    recortarAviso("Cobro por transferencia de " + dineroAviso(porTransferencia) + referencia + cierre), "#/caja");
+        }
+    }
+
+    /** «$1,500» o «$1,500.50»: sin centavos cuando son cero. */
+    static String dineroAviso(BigDecimal monto) {
+        BigDecimal m = monto.setScale(2, RoundingMode.HALF_UP);
+        return String.format(java.util.Locale.US, m.stripTrailingZeros().scale() <= 0 ? "$%,.0f" : "$%,.2f", m);
+    }
+
+    /** El título de un aviso cabe en 255 caracteres. */
+    static String recortarAviso(String texto) {
+        return texto.length() <= 250 ? texto : texto.substring(0, 247) + "...";
     }
 
     /** ¿Este renglón es un equipo financiado con PayJoy? Lo dice su enganche o su plazo. */

@@ -291,14 +291,20 @@ function dibujarInventarioResumen(cont, inv, enRevision) {
       : 'Ya enviaste el conteo a revisión. El administrador lo confirmará; las existencias todavía no han cambiado.')
     : inv.estado === INV_CERRADO ? `Cerrado${inv.nombreConfirma ? ' por ' + escapar(inv.nombreConfirma) : ''} el ${ifFecha(inv.fechaFin)}. Los ajustes ya se aplicaron a las existencias.` : escapar(inv.estadoDisplay || '');
   const valor = (v) => v != null ? ' · ' + formatoDinero(Math.abs(v)) : '';
+  // A precio de venta: lo que se habría cobrado. Si un faltante se vendió sin pasarlo por el sistema, quien se quedó con el dinero
+  // repone solo el costo y se queda con la utilidad (la diferencia entre las dos cifras). Solo lo ve quien puede ver costos.
+  const conVenta = inv.valorVentaFaltantes != null && inv.valorFaltantes != null;
+  const ventaFalta = conVenta ? Math.abs(inv.valorVentaFaltantes) : 0;
+  const ventaSobra = conVenta && inv.valorVentaSobrantes != null ? inv.valorVentaSobrantes : null;
   cont.innerHTML = `
     ${ifBanda(inv, aviso)}
     <div class="kp-h">
       ${kpiH('c1', 'package', String(inv.totalArticulos ?? 0), 'Artículos contados')}
-      ${kpiH('c6', 'triangle-alert', (inv.totalFaltantes ?? 0) + valor(inv.valorFaltantes), 'Con faltante')}
-      ${kpiH('c3', 'circle-check', (inv.totalSobrantes ?? 0) + valor(inv.valorSobrantes), 'Con sobrante')}
+      ${kpiH('c6', 'triangle-alert', (inv.totalFaltantes ?? 0) + valor(inv.valorFaltantes), 'Con faltante · al costo' + (conVenta ? ` (a precio de venta ${formatoDinero(ventaFalta)})` : ''))}
+      ${kpiH('c3', 'circle-check', (inv.totalSobrantes ?? 0) + valor(inv.valorSobrantes), 'Con sobrante · al costo' + (conVenta && ventaSobra != null ? ` (a precio de venta ${formatoDinero(ventaSobra)})` : ''))}
       ${kpiH('c4', 'hourglass', String(inv.totalPendientes ?? 0), enRevision ? 'Por decidir' : 'Sin decidir')}
     </div>
+    ${conVenta && ventaFalta > 0.004 ? `<div class="ayuda" style="margin-bottom:10px;">Lo que falta vale ${formatoDinero(ventaFalta)} a precio de venta. Si se vendió sin pasarlo por el sistema, quien se quedó con el dinero repone solo el costo (${formatoDinero(Math.abs(inv.valorFaltantes))}) y se queda con la utilidad: ${formatoDinero(ventaFalta - Math.abs(inv.valorFaltantes))}.</div>` : ''}
     <div class="tarjeta">
       <label class="casilla"><input type="checkbox" id="if-sd" ${invFisico.soloDiferencias ? 'checked' : ''}> Solo las diferencias</label>
       <div id="if-tabla"></div>
@@ -319,7 +325,7 @@ function dibujarInventarioResumen(cont, inv, enRevision) {
       <div class="orden-item">
         <div class="orden-cab"><span class="orden-folio">${escapar(i.nombreArticulo || i.codpro)}${i.esEquipo ? ' (equipos)' : ''}</span>${decision(i)}</div>
         <div class="orden-equipo">${i.codpro ? `<strong>${escapar(i.codpro)}</strong> · ` : ''}${i.nombreSeccion ? escapar(i.nombreSeccion) + ' · ' : ''}Sistema ${i.stockSistema} · Contado ${i.conteo} ·
-          <strong style="color:${i.diferencia < 0 ? '#dc2626' : i.diferencia > 0 ? '#059669' : '#64748b'};">${i.diferencia > 0 ? '+' : ''}${i.diferencia}</strong>${i.valorDiferencia != null && i.diferencia !== 0 ? ' · ' + formatoDinero(Math.abs(i.valorDiferencia)) : ''}</div>
+          <strong style="color:${i.diferencia < 0 ? '#dc2626' : i.diferencia > 0 ? '#059669' : '#64748b'};">${i.diferencia > 0 ? '+' : ''}${i.diferencia}</strong>${i.valorDiferencia != null && i.diferencia !== 0 ? ' · costo ' + formatoDinero(Math.abs(i.valorDiferencia)) : ''}${i.valorVentaDiferencia != null && i.diferencia !== 0 ? ' · a precio de venta ' + formatoDinero(Math.abs(i.valorVentaDiferencia)) : ''}</div>
         <div class="grupo-botones" style="margin-top:6px;">
           ${i.esEquipo ? `<button class="btn btn-gris btn-chico if-equipos" data-id="${i.iddetalleInv}">${ic('smartphone')} ${decide ? 'Ver y corregir equipos' : 'Ver equipos'}</button>` : ''}
           ${decide && !i.esEquipo ? `<button class="btn btn-gris btn-chico if-recontado" data-id="${i.iddetalleInv}">${ic('pencil')} Corregir lo contado</button>` : ''}

@@ -360,6 +360,7 @@ async function render() {
     if (ruta === 'garantias') return pantallaGarantias();
     if (ruta === 'garantia' && param) return pantallaGarantiaDetalle(param);
     if (ruta === 'reportes') return pantallaReportes();
+    if (ruta === 'gastos-fijos') return pantallaGastosFijos();
     if (ruta === 'inventario') return pantallaInventario();
     if (ruta === 'producto' && param) return pantallaProductoDetalle(param);
     if (ruta === 'producto-editar' && param) return pantallaProductoEditar(param);
@@ -3665,11 +3666,18 @@ async function iniciarReporteResultados(cont, s) {
     linea('(−) Costo de lo vendido', -a.costo, -b.costo, { cambio: false });
     linea('Utilidad bruta', a.utilidadBruta, b.utilidadBruta, { clase: 'er-sub' });
     linea('Margen bruto', a.margenBruto, b.margenBruto, { pct: true, cambio: false, sangria: true });
-    linea('(−) Gastos de operación', -a.totalGastos, -b.totalGastos, { cambio: false });
+    // Gastos: los pagados desde caja (por motivo) y los fijos del mes (renta, luz...), de cada uno lo que le toca al periodo
+    const gastosTotalA = Number(a.totalGastos) + Number(a.totalGastosFijos || 0), gastosTotalB = Number(b.totalGastos) + Number(b.totalGastosFijos || 0);
+    linea('(−) Gastos de operación', -gastosTotalA, -gastosTotalB, { cambio: false });
     const conceptos = [...new Set([...a.gastos.map(g => g.concepto), ...b.gastos.map(g => g.concepto)])];
     conceptos.forEach(c => {
       const va = a.gastos.find(g => g.concepto === c)?.monto || 0, vb = b.gastos.find(g => g.concepto === c)?.monto || 0;
       linea(c, -va, -vb, { cambio: false, sangria: true, clase: 'er-detalle' });
+    });
+    const fijosA = a.gastosFijos || [], fijosB = b.gastosFijos || [];
+    [...new Set([...fijosA.map(g => g.concepto), ...fijosB.map(g => g.concepto)])].forEach(c => {
+      const va = fijosA.find(g => g.concepto === c)?.monto || 0, vb = fijosB.find(g => g.concepto === c)?.monto || 0;
+      linea(c + ' (fijo)', -va, -vb, { cambio: false, sangria: true, clase: 'er-detalle' });
     });
     linea('Utilidad neta', a.utilidadNeta, b.utilidadNeta, { clase: 'er-total' });
     linea('Margen neto', a.margenNeto, b.margenNeto, { pct: true, cambio: false, sangria: true });
@@ -3685,17 +3693,22 @@ async function iniciarReporteResultados(cont, s) {
         ${kpiH('c1', 'banknote', formatoDinero(a.ventasNetas), 'Ventas netas')}
         ${kpiH('c3', 'trending-up', formatoDinero(a.utilidadBruta), 'Utilidad bruta')}
         ${kpiH(Number(a.utilidadNeta) >= 0 ? 'c3' : 'c6', 'circle-dollar-sign', dineroConSigno(a.utilidadNeta), `Utilidad neta · ${a.margenNeto}%`)}
-        ${kpiH('c4', 'receipt', formatoDinero(a.totalGastos), 'Gastos de caja')}
+        ${kpiH('c4', 'receipt', formatoDinero(gastosTotalA), 'Gastos (caja y fijos)')}
       </div>
-      ${botonExcel()}
+      <div class="grupo-botones" style="margin:8px 0;">
+        ${botonExcel().replace('margin:8px 0;', 'margin:0;')}
+        <button id="rs-fijos" class="btn btn-gris btn-chico" style="margin:0;">${ic('receipt')} Gastos fijos</button>
+      </div>
       <div class="tarjeta" style="overflow-x:auto;">
         <table class="er-tabla">
           <thead><tr><th>Concepto</th><th>${fechaCortaMX(r.desde)}${r.desde === r.hasta ? '' : ' – ' + fechaCortaMX(r.hasta)}</th><th class="er-ant">Periodo anterior<br><small>${fechaCortaMX(r.anteriorDesde)}${r.anteriorDesde === r.anteriorHasta ? '' : ' – ' + fechaCortaMX(r.anteriorHasta)}</small></th><th>Cambio</th></tr></thead>
           <tbody>${filas.join('')}</tbody>
         </table>
       </div>
-      <div class="ayuda">Los gastos son las salidas de caja del periodo (renta, flete, papelería, nómina…), agrupadas por motivo. Los retiros del dueño y los traslados no se cuentan como gasto. La utilidad usa el costo con el que se vendió cada artículo. Es una referencia para decidir, no un documento contable: no incluye lo que no pase por la caja.</div>`;
+      <div class="ayuda">Los gastos son las salidas de caja del periodo (flete, papelería, nómina…), agrupadas por motivo, más los gastos fijos del mes (renta, luz, internet…), de cada uno la parte que le toca al periodo. ${r.incluyeGastosGenerales ? 'Esta vista suma también los gastos generales de la empresa; al elegir una sucursal solo cuentan los suyos. ' : ''}Los retiros del dueño y los traslados no se cuentan como gasto. La utilidad usa el costo con el que se vendió cada artículo. Es una referencia para decidir, no un documento contable.</div>`;
     exportar = { nombre: `estado-de-resultados-${r.desde}_${r.hasta}.csv`, filas: csv };
+    const bf = document.getElementById('rs-fijos');
+    if (bf) bf.onclick = () => navegar('#/gastos-fijos');
   }
 
   function dibujarPorDia(cuerpo, r) {
@@ -7397,6 +7410,12 @@ async function pantallaNotificaciones() {
         if (ruta) navegar(ruta);
         else cargar();
       });
+      // Un aviso que ya se mostró cuenta como leído: se marca en el servidor para que no vuelva a salir como pendiente en el otro
+      // equipo (la computadora, el celular). Aquí siguen resaltados hasta que se recargue la lista; solo se marcan los que se vieron.
+      const vistos = lista.filter(n => !n.leida).map(n => n.idnotificacion);
+      if (vistos.length > 0) {
+        api('PATCH', '/api/notificaciones/leer-varias', vistos).then(actualizarBadgeNotificaciones).catch(() => { /* sin conexión: se marcan la próxima vez */ });
+      }
     } catch (err) {
       cont.innerHTML = `<div class="mensaje error">${escapar(err.network ? 'Sin conexión con el servidor.' : err.message)}</div>`;
     }

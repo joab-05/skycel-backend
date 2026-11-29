@@ -44,6 +44,7 @@ class CuentaPorCobrarServiceTest {
     @Mock private UsuarioRepository         usuarioRepository;
     @Mock private VentaRepository           ventaRepository;
     @Mock private MovimientoCajaService     movimientoCajaService;
+    @Mock private NotificacionService       notificacionService;
 
     @InjectMocks
     private CuentaPorCobrarService service;
@@ -215,6 +216,28 @@ class CuentaPorCobrarServiceTest {
         service.registrarPago(5, new BigDecimal("30.00"), (byte) 3, null, 4, null);
 
         verifyNoInteractions(movimientoCajaService);
+    }
+
+    @Test
+    @DisplayName("abono por transferencia: avisa a los administradores con el monto, el cliente y quién lo registró")
+    void abonoTransferencia_avisaALaAdministracion() {
+        cuentaConSaldo();
+
+        service.registrarPago(5, new BigDecimal("30.00"), (byte) 3, null, 4, null);
+
+        ArgumentCaptor<String> titulo = ArgumentCaptor.forClass(String.class);
+        verify(notificacionService).notificarAdministradores(eq("ABONO_TRANSFERENCIA"), titulo.capture(), eq("#/cxc"));
+        assertThat(titulo.getValue()).contains("transferencia de $30", "Ana Torres", "cuenta #5");
+    }
+
+    @Test
+    @DisplayName("abono en efectivo: no avisa a nadie")
+    void abonoEfectivo_noAvisa() {
+        cuentaConSaldo();
+
+        service.registrarPago(5, new BigDecimal("30.00"), (byte) 1, null, 4, 3);
+
+        verifyNoInteractions(notificacionService);
     }
 
     @Test

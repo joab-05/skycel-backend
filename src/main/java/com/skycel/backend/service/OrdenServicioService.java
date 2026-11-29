@@ -45,6 +45,7 @@ public class OrdenServicioService {
     /** Contador reservado para los folios de las órdenes (categoria_folio no tiene FK real). */
     private static final short FOLIO_ORDENES = -1;
     private static final byte METODO_EFECTIVO = 1;
+    private static final byte METODO_TRANSFERENCIA = 3;
     private static final byte METODO_MIXTO    = 4;
     private static final byte METODO_ANTICIPO = 6;
     private static final Set<Byte> METODOS_ANTICIPO = Set.of((byte) 1, (byte) 2, (byte) 3);
@@ -1243,6 +1244,12 @@ public class OrdenServicioService {
             Integer idMovimiento = movimientoCajaService.registrarAnticipoServicio(dto.getIdCaja(), orden, anticipo, usuario);
             anticipo.setIdmovimientoCaja(idMovimiento);
             anticipoRepository.save(anticipo);
+        } else if (dto.getMetodoPago() == METODO_TRANSFERENCIA) {
+            // La transferencia no entra al cajón: se le avisa a la administración para que la pueda cotejar con el banco
+            String referencia = anticipo.getFolioOperacion() != null ? " (referencia " + anticipo.getFolioOperacion() + ")" : "";
+            notificacionService.notificarAdministradores("ANTICIPO_TRANSFERENCIA", recortar250("Anticipo por transferencia de "
+                    + VentaService.dineroAviso(dto.getMonto()) + referencia + " · orden " + orden.getFolio() + " · " + orden.getTienda().getNombre()
+                    + " · registró " + usuario.getNombreCompleto()), "#/orden/" + orden.getIdorden());
         }
         registrar(orden, usuario, "Anticipo de $" + dto.getMonto() + " (" + descripcionMetodo(dto.getMetodoPago()) + ")");
         return anticipo;

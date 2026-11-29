@@ -27,9 +27,13 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** Pruebas unitarias del estado de resultados y los reportes de ventas (sin Spring ni base de datos). */
@@ -42,6 +46,7 @@ class ReporteResultadosServiceTest {
     @Mock private DevolucionRepository devolucionRepository;
     @Mock private ProductoRepository productoRepository;
     @Mock private com.skycel.backend.repository.MovimientoInventarioRepository movimientoInventarioRepository;
+    @Mock private GastoFijoService gastoFijoService;
 
     private ReporteResultadosService service;
     private Tienda matriz;
@@ -49,7 +54,8 @@ class ReporteResultadosServiceTest {
     @BeforeEach
     void setUp() {
         service = new ReporteResultadosService(reporteService, ventaDetalleRepository, movimientoCajaRepository,
-                devolucionRepository, productoRepository, movimientoInventarioRepository);
+                devolucionRepository, productoRepository, movimientoInventarioRepository, gastoFijoService);
+        lenient().when(gastoFijoService.prorrateados(any(), any(), any(), anyBoolean())).thenReturn(List.of());
         matriz = Tienda.builder().codti(1).nombre("Matriz").esAlmacen(false).build();
         lenient().when(reporteService.alcance(any(), any()))
                 .thenReturn(new ReporteService.Alcance(List.of(matriz), List.of(1), Map.of(1, "Matriz")));
@@ -122,6 +128,60 @@ class ReporteResultadosServiceTest {
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> gastos = (List<Map<String, Object>>) a.get("gastos");
         assertThat(gastos).extracting(g -> g.get("concepto")).containsExactly("Renta", "Flete", "Papelería");
+    }
+
+    private static GastoFijoService.Prorrateado fijo(Integer codti, String concepto, String monto) {
+        return new GastoFijoService.Prorrateado(com.skycel.backend.domain.entity.GastoFijo.builder().codti(codti).concepto(concepto)
+                .montoMensual(new BigDecimal(monto)).desde(LocalDate.of(2026, 1, 1)).build(), new BigDecimal(monto));
+    }
+
+    @Test
+    @DisplayName("gastos fijos: en la vista de toda la empresa restan los de sucursal y los generales, cada renglón dice a quién pertenece")
+    void gastosFijosDeLaEmpresa() {
+        when(reporteService.veTodoElNegocio("admin")).thenReturn(true);
+        when(ventaDetalleRepository.resumenPorTienda(any(), any(), anyList())).thenReturn(List.of(
+                new ResumenTiendaRow(1, "Matriz", 20L, new BigDecimal("10000.00"), new BigDecimal("6000.00"))));
+        when(gastoFijoService.prorrateados(any(), any(), anyList(), eq(true))).thenReturn(List.of(
+                fijo(null, "Contador", "2000.00"), fijo(1, "Renta", "5000.00")));
+
+        Map<String, Object> r = service.estadoResultados(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), null, "admin");
+        Map<String, Object> a = actual(r);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> fijos = (List<Map<String, Object>>) a.get("gastosFijos");
+        assertThat(fijos).extracting(g -> g.get("concepto")).containsExactly("Renta · Matriz", "Contador · Empresa");   // del más grande al más chico
+        assertThat(a.get("totalGastosFijos")).isEqualTo(new BigDecimal("7000.00"));
+        assertThat(a.get("totalGastos")).isEqualTo(new BigDecimal("0.00"));            // los de caja siguen aparte
+        assertThat(a.get("utilidadBruta")).isEqualTo(new BigDecimal("4000.00"));
+        assertThat(a.get("utilidadNeta")).isEqualTo(new BigDecimal("-3000.00"));       // 4000 − 7000
+        assertThat(r.get("incluyeGastosGenerales")).isEqualTo(true);
+    }
+
+    @Test
+    @DisplayName("gastos fijos: al ver una sola sucursal no entran los generales y el renglón no lleva la sucursal")
+    void gastosFijosDeUnaSucursal() {
+        when(gastoFijoService.prorrateados(any(), any(), anyList(), eq(false))).thenReturn(List.of(fijo(1, "Renta", "5000.00")));
+
+        Map<String, Object> r = service.estadoResultados(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), 1, "admin");
+        Map<String, Object> a = actual(r);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> fijos = (List<Map<String, Object>>) a.get("gastosFijos");
+        assertThat(fijos).extracting(g -> g.get("concepto")).containsExactly("Renta");
+        assertThat(a.get("utilidadNeta")).isEqualTo(new BigDecimal("-5000.00"));
+        assertThat(r.get("incluyeGastosGenerales")).isEqualTo(false);
+        verify(gastoFijoService, never()).prorrateados(any(), any(), anyList(), eq(true));
+    }
+
+    @Test
+    @DisplayName("gastos fijos: un encargado nunca ve los generales de la empresa")
+    void encargadoSinGenerales() {
+        when(reporteService.veTodoElNegocio("enc")).thenReturn(false);
+
+        service.estadoResultados(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), null, "enc");
+
+        verify(gastoFijoService, atLeastOnce()).prorrateados(any(), any(), anyList(), eq(false));
+        verify(gastoFijoService, never()).prorrateados(any(), any(), anyList(), eq(true));
     }
 
     @Test

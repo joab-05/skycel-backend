@@ -421,6 +421,27 @@ class OrdenServicioServiceTest {
         }
 
         @Test
+        @DisplayName("un anticipo por transferencia avisa a los administradores; uno en efectivo o con tarjeta, no")
+        void anticipoTransferenciaAvisa() {
+            OrdenServicioRequestDto efectivo = recepcion();
+            efectivo.setAnticipo(anticipo("300", 1));
+            efectivo.getAnticipo().setIdCaja(1);
+            service.crear(efectivo, "abigail");
+            OrdenServicioRequestDto tarjeta = recepcion();
+            tarjeta.setAnticipo(anticipo("300", 2));
+            service.crear(tarjeta, "abigail");
+            verify(notificacionService, never()).notificarAdministradores(any(), any(), any());
+
+            OrdenServicioRequestDto transferencia = recepcion();
+            transferencia.setAnticipo(anticipo("450", 3));
+            service.crear(transferencia, "abigail");
+
+            org.mockito.ArgumentCaptor<String> titulo = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(notificacionService).notificarAdministradores(eq("ANTICIPO_TRANSFERENCIA"), titulo.capture(), any());
+            assertThat(titulo.getValue()).contains("transferencia de $450");
+        }
+
+        @Test
         @DisplayName("método de anticipo no válido (PayJoy): 400")
         void anticipoMetodoInvalido() {
             OrdenServicioRequestDto dto = recepcion();

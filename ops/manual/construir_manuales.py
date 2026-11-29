@@ -602,7 +602,7 @@ Al aperturar, el sistema pregunta qué cubre el inventario:
 @@WL - **④** **Lo contado hasta ahora:** con el lápiz corriges la cantidad. Aquí no ves lo que el sistema espera.
 
 ### El administrador confirma
-1. Abre el inventario (arriba aparece qué sucursales tienen uno **por revisar**). El resumen muestra, por artículo, su **código**, lo que dice el sistema, lo contado, la diferencia y su valor a costo. En los equipos, **Ver equipos** lista los IMEI que no se encontraron.
+1. Abre el inventario (arriba aparece qué sucursales tienen uno **por revisar**). El resumen muestra, por artículo, su **código**, lo que dice el sistema, lo contado, la diferencia y su valor **al costo y a precio de venta**. En los equipos, **Ver equipos** lista los IMEI que no se encontraron.
 2. Para cada diferencia elige **Ajustar** (las existencias se corrigen al cerrar) o **Justificar** (no se ajusta; no pide motivo). **Ajustar** solo **marca** la decisión («Se ajustará»): las existencias no cambian hasta **Confirmar y cerrar inventario**, y puedes deshacerla. **Ajustar todo lo pendiente** decide las que falten. Lo que ya revisaste pasa **al final** de la tabla (más tenue) y puedes ocultarlo con **Ocultar las ya revisadas**, así arriba siempre queda lo que falta por decidir. Un equipo que **sobra** no se da de alta solo: se justifica o se registra en **Equipos**.
 3. Si el encargado se equivocó en pocas piezas, pulsa **Corregir lo contado** (en un equipo, **Ver y corregir equipos** y marca **Sí estaba** o **No estaba**). Escribe la cantidad que hay **en físico ahora**; no pide motivo, pero queda registrado quién lo corrigió y cuánto había contado el encargado. Esa cantidad se compara con lo que el sistema tiene **hoy**, así que lo que se vendió desde que se contó no sale como faltante. Si lo que hay en físico es la misma cantidad que contaron, escríbela igual: se confirma y también se compara con lo de hoy. Si el sistema cambió desde que se escaneó (se vendió algo), la columna **Sistema** muestra los dos datos, por ejemplo «5 (hoy 3)»; si ya habías corregido la cantidad antes de esas ventas, pulsa **Poner al día** (las flechas circulares) para compararla con las existencias de hoy.
 4. Si hay muchos errores, **Devolver para recontar**: el conteo regresa al encargado y las decisiones se borran.
@@ -610,7 +610,7 @@ Al aperturar, el sistema pregunta qué cubre el inventario:
 
 @@IMG fisico-revision.png | El resumen en revisión: el administrador decide qué se ajusta.@@
 @@L - **①** **Por revisar:** las sucursales que ya enviaron su conteo.
-@@L - **②** **Las cifras:** artículos contados, faltantes y sobrantes con su valor a costo, y cuántas diferencias faltan por decidir.
+@@L - **②** **Las cifras:** artículos contados, faltantes y sobrantes con su valor al costo y a precio de venta, y cuántas diferencias faltan por decidir.
 @@L - **③** **Filtros:** ver solo las diferencias y ocultar las que ya revisaste.
 @@L - **④** **La tabla:** lo que dice el sistema, lo contado, la diferencia, su valor y la decisión tomada.
 @@L - **⑤** **Decidir:** ⇄ corrige la cantidad contada, ✓ marca para **ajustar** y el lápiz **justifica** (no se ajusta); la flecha de regreso deshace la decisión.
@@ -627,6 +627,8 @@ Al aperturar, el sistema pregunta qué cubre el inventario:
 @@WL - **②** **Ajustar todo lo pendiente.**
 @@WL - **③** **Devolver para recontar.**
 @@WL - **④** **Cancelar inventario.**
+
+> **¿Por qué dos valores?** El **costo** es lo que cuesta reponer lo que falta. El **precio de venta** es lo que se habría cobrado: si un artículo se vendió **sin pasarlo por el sistema**, quien se quedó con el dinero solo repone el costo y se queda con la **utilidad** (la diferencia entre las dos cifras; el resumen la muestra en cada tarjeta). Las cifras de dinero las ven solo quienes tienen permiso de ver costos (el encargado que cuenta no las ve).
 
 El resumen se puede **imprimir** (con renglones de firma) y **exportar** a Excel. Un inventario sin terminar se puede **cancelar**: no cambia nada.
 """
@@ -1229,14 +1231,23 @@ Para administradores (todas las sucursales o la que elijan). Arriba eliges el **
 | Pestaña | Para qué sirve |
 |---|---|
 | Resumen | Ventas, utilidad y margen; comparativo por sucursal, lo que más se vende y el valor del inventario, con gráficas |
-| Estado de resultados | Ventas, devoluciones, costo, utilidad bruta, gastos y utilidad neta, comparados con el periodo anterior |
+| Estado de resultados | Ventas, devoluciones, costo, utilidad bruta, gastos (de caja y fijos) y utilidad neta, comparados con el periodo anterior |
 | Ventas por día | Cuánto se vendió cada día, con gráfica (barras si son pocos días, líneas si es un mes o más) |
 | Por categoría | Qué categorías venden más y cuánto dejan, con reparto en pastel y barras |
 | Sin movimiento | Accesorios y refacciones con existencia que no se han vendido en los días que elijas, y el dinero que tienen parado |
 | Equipos rezagados | Equipos que llevan mucho tiempo sin venderse, con su costo |
 | Caja de todas las sucursales (administrador) | El efectivo y los movimientos de hoy de todas las cajas |
 
-> Los **gastos** del estado de resultados son las **salidas de caja** del periodo, agrupadas por motivo (renta, flete, nómina…). Los retiros del dueño, los traslados, los pagos a proveedores, los préstamos a empleados y la apertura y cierre de caja **no** cuentan como gasto. Es una guía para decidir, no un documento contable: no incluye lo que no pasa por la caja.
+> Los **gastos** del estado de resultados son las **salidas de caja** del periodo, agrupadas por motivo (flete, papelería, nómina…), más los **gastos fijos** del mes (ver abajo). Los retiros del dueño, los traslados, los pagos a proveedores, los préstamos a empleados y la apertura y cierre de caja **no** cuentan como gasto. Es una guía para decidir, no un documento contable.
+
+### Gastos fijos (renta, luz, internet…)
+Son los gastos que se pagan **cada mes** sin importar lo que se venda. En **Reportes › Estado de resultados**, el botón **Gastos fijos** abre la lista donde el administrador los **agrega, edita o quita**:
+- **Por sucursal:** el gasto pertenece a una sucursal (la renta de su local, su internet…). Cuenta en el estado de resultados de esa sucursal y en el de toda la empresa.
+- **De la empresa (general):** gastos que no son de una sucursal (el contador, la renta de la oficina o del almacén). Cuentan **solo** cuando ves **Todas las sucursales**; al elegir una sucursal no se le cargan.
+- **Cuánto cuenta:** cada gasto lleva su **monto de cada mes**, la fecha **desde** la que cuenta y, si dejó de pagarse, **hasta** cuándo. Si consultas un mes completo cuenta todo el monto; si consultas una parte del mes (por ejemplo 10 de 30 días), cuenta la parte proporcional a sus días. Así puedes ver la utilidad real de cualquier periodo.
+- **Si cambia el precio** (la renta subió): ponle «Hasta» al gasto anterior y agrega uno nuevo desde esa fecha, para que los meses pasados no cambien. Si **quitas** un gasto, desaparece también de los meses pasados.
+- **Sin duplicar:** si un gasto ya lo pagas con efectivo de caja, no lo captures aquí: se contaría dos veces.
+- Un encargado con permiso de reportes solo ve y maneja los gastos de **su** sucursal.
 """
 REPORTES_WEB = """## Reportes
 
@@ -1257,13 +1268,13 @@ REPORTES_WEB = """## Reportes
 
 ### Resultados
 Elige la **sucursal** (si eres administrador) y el **periodo** (Hoy, Ayer, 7 días, Este mes, Mes pasado u otras fechas).
-- **Estado de resultados**: ventas, menos devoluciones, menos el costo de lo vendido, igual a la **utilidad bruta**; menos los **gastos de caja**, igual a la **utilidad neta**. Se compara con el periodo anterior.
+- **Estado de resultados**: ventas, menos devoluciones, menos el costo de lo vendido, igual a la **utilidad bruta**; menos los **gastos** (los de caja y los **gastos fijos** del mes), igual a la **utilidad neta**. Se compara con el periodo anterior. El botón **Gastos fijos** abre la pantalla donde el administrador agrega, edita o quita la renta, la luz, el internet… de cada sucursal y los generales de la empresa (que cuentan al ver todas las sucursales).
 - **Por día**: cuánto se vendió cada día, con gráfica.
 - **Por categoría**: qué categorías venden más y cuánto dejan.
 - **Sin movimiento**: accesorios y refacciones con existencia que no se han vendido en los días que elijas, y el dinero que tienen parado.
 - Cada vista tiene **Descargar para Excel**.
 
-> Los **gastos** son las **salidas de caja** del periodo, agrupadas por motivo (renta, flete, nómina…). Los retiros del dueño, los traslados, los pagos a proveedores, los préstamos a empleados y la apertura y cierre de caja **no** cuentan como gasto. Es una guía para decidir, no un documento contable.
+> Los **gastos** son las **salidas de caja** del periodo, agrupadas por motivo (flete, papelería, nómina…), más los **gastos fijos** del mes (renta, luz, internet…: cada uno cuenta la parte que le toca al periodo). Los retiros del dueño, los traslados, los pagos a proveedores, los préstamos a empleados y la apertura y cierre de caja **no** cuentan como gasto. Es una guía para decidir, no un documento contable.
 """
 
 # ───────────────────────────── Tareas ─────────────────────────────
@@ -1528,6 +1539,10 @@ AVISOS_JS = """## Avisos e historial de cambios
 
 ### Avisos
 El botón de la campana, arriba a la derecha de cada pantalla, abre **Avisos** y muestra lo que el sistema te informa: un traspaso que llegó, el avance de una garantía, un inventario listo para revisar, un ajuste de inventario hecho por un encargado… El número rojo son los que no has leído. Haz clic en uno para abrir la pantalla a la que se refiere; **Marcar todas como leídas** los limpia.
+
+**Lo que ya viste cuenta como leído, en todos tus equipos:** al abrir Avisos, los que aparecen ahí se marcan como leídos en el servidor (siguen resaltados mientras no cambies de pantalla), así que no te vuelven a salir como pendientes en tu celular ni en otra computadora. Un aviso que llegue mientras tienes la pantalla abierta sigue pendiente hasta que lo veas.
+
+**Pagos que no entran al cajón (administradores):** cada **venta con PayJoy**, cada **cobro por transferencia** (en una venta, aunque sea solo una parte de un pago Mixto), cada **abono por transferencia** a una cuenta por cobrar y cada **anticipo por transferencia** de una orden de servicio avisan a los administradores. El aviso dice el monto, la sucursal, quién lo registró y la referencia si se capturó, para que se pueda cotejar con la plataforma de PayJoy o con el banco. Al hacer clic abre Caja, Cuentas por cobrar o la orden.
 
 **Llegan solos:** mientras tengas la sesión abierta, el sistema revisa cada 20 segundos. Cuando llega un aviso nuevo **suena una campanita**, sale un recuadro en la esquina de la pantalla (haz clic en él para abrir los avisos) y el número rojo se actualiza en todas las pantallas. Puedes **elegir el sonido** (Campana, Cristal, Suave, Din-don u OK) en esa misma pantalla: al escogerlo suena, y **Probar** lo repite. Si no quieres sonido, quita la casilla **Sonido al llegar un aviso** (cada computadora guarda su propia elección). En la versión web pasa lo mismo, con la página abierta; el celular solo suena si el navegador ya permitió el sonido (basta con haber tocado la pantalla una vez).
 

@@ -369,7 +369,7 @@ Al aperturar, el sistema pregunta qué cubre el inventario:
 - **④** **Lo contado hasta ahora:** con el lápiz corriges la cantidad. Aquí no ves lo que el sistema espera.
 
 ### El administrador confirma
-1. Abre el inventario (arriba aparece qué sucursales tienen uno **por revisar**). El resumen muestra, por artículo, su **código**, lo que dice el sistema, lo contado, la diferencia y su valor a costo. En los equipos, **Ver equipos** lista los IMEI que no se encontraron.
+1. Abre el inventario (arriba aparece qué sucursales tienen uno **por revisar**). El resumen muestra, por artículo, su **código**, lo que dice el sistema, lo contado, la diferencia y su valor **al costo y a precio de venta**. En los equipos, **Ver equipos** lista los IMEI que no se encontraron.
 2. Para cada diferencia elige **Ajustar** (las existencias se corrigen al cerrar) o **Justificar** (no se ajusta; no pide motivo). **Ajustar** solo **marca** la decisión («Se ajustará»): las existencias no cambian hasta **Confirmar y cerrar inventario**, y puedes deshacerla. **Ajustar todo lo pendiente** decide las que falten. Lo que ya revisaste pasa **al final** de la tabla (más tenue) y puedes ocultarlo con **Ocultar las ya revisadas**, así arriba siempre queda lo que falta por decidir. Un equipo que **sobra** no se da de alta solo: se justifica o se registra en **Equipos**.
 3. Si el encargado se equivocó en pocas piezas, pulsa **Corregir lo contado** (en un equipo, **Ver y corregir equipos** y marca **Sí estaba** o **No estaba**). Escribe la cantidad que hay **en físico ahora**; no pide motivo, pero queda registrado quién lo corrigió y cuánto había contado el encargado. Esa cantidad se compara con lo que el sistema tiene **hoy**, así que lo que se vendió desde que se contó no sale como faltante. Si lo que hay en físico es la misma cantidad que contaron, escríbela igual: se confirma y también se compara con lo de hoy. Si el sistema cambió desde que se escaneó (se vendió algo), la columna **Sistema** muestra los dos datos, por ejemplo «5 (hoy 3)»; si ya habías corregido la cantidad antes de esas ventas, pulsa **Poner al día** (las flechas circulares) para compararla con las existencias de hoy.
 4. Si hay muchos errores, **Devolver para recontar**: el conteo regresa al encargado y las decisiones se borran.
@@ -386,6 +386,8 @@ Al aperturar, el sistema pregunta qué cubre el inventario:
 - **②** **Ajustar todo lo pendiente.**
 - **③** **Devolver para recontar.**
 - **④** **Cancelar inventario.**
+
+> **¿Por qué dos valores?** El **costo** es lo que cuesta reponer lo que falta. El **precio de venta** es lo que se habría cobrado: si un artículo se vendió **sin pasarlo por el sistema**, quien se quedó con el dinero solo repone el costo y se queda con la **utilidad** (la diferencia entre las dos cifras; el resumen la muestra en cada tarjeta). Las cifras de dinero las ven solo quienes tienen permiso de ver costos (el encargado que cuenta no las ve).
 
 El resumen se puede **imprimir** (con renglones de firma) y **exportar** a Excel. Un inventario sin terminar se puede **cancelar**: no cambia nada.
 
@@ -733,13 +735,13 @@ En el punto de venta se aplica sola: el renglón muestra **🎁 Promoción de eq
 
 ### Resultados
 Elige la **sucursal** (si eres administrador) y el **periodo** (Hoy, Ayer, 7 días, Este mes, Mes pasado u otras fechas).
-- **Estado de resultados**: ventas, menos devoluciones, menos el costo de lo vendido, igual a la **utilidad bruta**; menos los **gastos de caja**, igual a la **utilidad neta**. Se compara con el periodo anterior.
+- **Estado de resultados**: ventas, menos devoluciones, menos el costo de lo vendido, igual a la **utilidad bruta**; menos los **gastos** (los de caja y los **gastos fijos** del mes), igual a la **utilidad neta**. Se compara con el periodo anterior. El botón **Gastos fijos** abre la pantalla donde el administrador agrega, edita o quita la renta, la luz, el internet… de cada sucursal y los generales de la empresa (que cuentan al ver todas las sucursales).
 - **Por día**: cuánto se vendió cada día, con gráfica.
 - **Por categoría**: qué categorías venden más y cuánto dejan.
 - **Sin movimiento**: accesorios y refacciones con existencia que no se han vendido en los días que elijas, y el dinero que tienen parado.
 - Cada vista tiene **Descargar para Excel**.
 
-> Los **gastos** son las **salidas de caja** del periodo, agrupadas por motivo (renta, flete, nómina…). Los retiros del dueño, los traslados, los pagos a proveedores, los préstamos a empleados y la apertura y cierre de caja **no** cuentan como gasto. Es una guía para decidir, no un documento contable.
+> Los **gastos** son las **salidas de caja** del periodo, agrupadas por motivo (flete, papelería, nómina…), más los **gastos fijos** del mes (renta, luz, internet…: cada uno cuenta la parte que le toca al periodo). Los retiros del dueño, los traslados, los pagos a proveedores, los préstamos a empleados y la apertura y cierre de caja **no** cuentan como gasto. Es una guía para decidir, no un documento contable.
 
 ## Tareas
 

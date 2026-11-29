@@ -769,6 +769,42 @@ class InventarioFisicoServiceTest {
         assertThat(service.cancelar(11, "admin").get("estado")).isEqualTo(InventarioFisicoService.ESTADO_CANCELADO);
     }
 
+    @Test
+    @DisplayName("detalle: cada diferencia se valora al costo y a precio de venta; el encargado (sin permiso de costos) no ve ninguna cifra")
+    void detalle_valoraAlCostoYAPrecioDeVenta() {
+        InventarioAuditoria revision = auditoriaCatalogando();
+        when(auditoriaRepository.findById(11)).thenReturn(Optional.of(revision));
+        Producto cable = accesorio("ACC-000001", new BigDecimal("10"));
+        cable.setPreciopro(new BigDecimal("5"));
+        cable.setPreciopub(new BigDecimal("15"));
+        Producto funda = accesorio("ACC-000002", new BigDecimal("4"));
+        funda.setPreciopro(new BigDecimal("20"));
+        funda.setPreciopub(new BigDecimal("60"));
+        InventarioAuditoriaDetalle faltan = InventarioAuditoriaDetalle.builder().iddetalleInv(1).inventarioAuditoria(revision).codpro("ACC-000001")
+                .seccion(cable.getSeccion()).conteo((short) 7).stockSistema((short) 10).estado((byte) 0).build();      // faltan 3
+        InventarioAuditoriaDetalle sobra = InventarioAuditoriaDetalle.builder().iddetalleInv(2).inventarioAuditoria(revision).codpro("ACC-000002")
+                .seccion(funda.getSeccion()).conteo((short) 5).stockSistema((short) 4).estado((byte) 0).build();       // sobra 1
+        when(detalleRepository.findByInventarioAuditoria_IdinventarioOrderByIddetalleInvAsc(11)).thenReturn(List.of(faltan, sobra));
+        when(productoRepository.findByCodproInAndTienda_Codti(anyList(), eq(2))).thenReturn(List.of(cable, funda));
+        when(unidadRepository.findByInventarioAuditoria_IdinventarioOrderByIdAsc(11)).thenReturn(List.of());
+
+        Map<String, Object> r = service.detalle(11, false, "admin");
+
+        assertThat((BigDecimal) r.get("valorFaltantes")).isEqualByComparingTo("-15");          // 3 × $5 de costo
+        assertThat((BigDecimal) r.get("valorVentaFaltantes")).isEqualByComparingTo("-45");     // 3 × $15 de venta
+        assertThat((BigDecimal) r.get("valorSobrantes")).isEqualByComparingTo("20");
+        assertThat((BigDecimal) r.get("valorVentaSobrantes")).isEqualByComparingTo("60");
+        List<Map<String, Object>> items = (List<Map<String, Object>>) r.get("items");
+        assertThat((BigDecimal) items.get(0).get("valorVentaDiferencia")).isEqualByComparingTo("-45");
+        assertThat((BigDecimal) items.get(0).get("precioVentaUnitario")).isEqualByComparingTo("15");
+
+        Map<String, Object> deEncargado = service.detalle(11, false, "enc2");
+        assertThat(deEncargado.get("valorVentaFaltantes")).isNull();
+        assertThat(deEncargado.get("valorVentaSobrantes")).isNull();
+        assertThat(((List<Map<String, Object>>) deEncargado.get("items")).get(0).get("valorVentaDiferencia")).isNull();
+        assertThat(((List<Map<String, Object>>) deEncargado.get("items")).get(0).get("precioVentaUnitario")).isNull();
+    }
+
     /** Mockito matcher chico: exactamente ese codti. */
     private static Integer eq2(Integer codti) {
         return org.mockito.ArgumentMatchers.eq(codti);

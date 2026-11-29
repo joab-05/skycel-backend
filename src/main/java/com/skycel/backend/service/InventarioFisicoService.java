@@ -667,12 +667,16 @@ public class InventarioFisicoService {
         List<InventarioAuditoriaUnidad> contadas = unidadRepository.findByInventarioAuditoria_IdinventarioOrderByIdAsc(idinventario);
         boolean cerrado = a.getEstado() != ESTADO_ABIERTO;
 
+        // Cada diferencia se valora dos veces: al costo (lo que cuesta reponerla) y a precio de venta (lo que dejó de entrar si se
+        // vendió sin pasar por el sistema: quien se queda con la venta solo repone el costo y se queda con la utilidad).
         BigDecimal valorFaltantes = BigDecimal.ZERO, valorSobrantes = BigDecimal.ZERO;
+        BigDecimal ventaFaltantes = BigDecimal.ZERO, ventaSobrantes = BigDecimal.ZERO;
         List<Map<String, Object>> items = new ArrayList<>();
         for (InventarioAuditoriaDetalle d : filas) {
             int dif = diferenciaDe(d);
             Map<String, Object> m;
             BigDecimal valor = BigDecimal.ZERO;
+            BigDecimal valorVenta = BigDecimal.ZERO;
             if (d.getProductoMaster() != null) {
                 m = toMapDetalle(d, d.getProductoMaster().getNombreBase());
                 m.put("codpro", null);
@@ -687,14 +691,16 @@ public class InventarioFisicoService {
                     um.put("enSistema", u.getEnSistema());
                     imeis.add(um);
                     if (!Boolean.TRUE.equals(u.getEnSistema())) {
-                        valor = valor.add(imeiRepository.findByImei(u.getImei()).map(ProductoImei::getCosto).filter(Objects::nonNull).orElse(BigDecimal.ZERO));
+                        Optional<ProductoImei> unidad = imeiRepository.findByImei(u.getImei());
+                        valor = valor.add(unidad.map(ProductoImei::getCosto).filter(Objects::nonNull).orElse(BigDecimal.ZERO));
+                        valorVenta = valorVenta.add(unidad.map(ProductoImei::getPrecioVenta).filter(Objects::nonNull).orElse(BigDecimal.ZERO));
                     }
                 }
                 m.put("imeis", imeis);
                 if (a.getEstado() == ESTADO_EN_REVISION) m.put("stockActual", (short) disponiblesHoy(d.getProductoMaster(), a));
                 if (cerrado && a.getEstado() != ESTADO_CANCELADO) {
                     List<Map<String, Object>> faltan = new ArrayList<>();
-                    BigDecimal valorFalta = BigDecimal.ZERO;
+                    BigDecimal valorFalta = BigDecimal.ZERO, ventaFalta = BigDecimal.ZERO;
                     for (ProductoImei u : imeiRepository.findByProductoMaster_IdprodmasterAndTienda_CodtiAndEstado(
                             d.getProductoMaster().getIdprodmaster(), codti, ProductoImei.DISPONIBLE)) {
                         if (escaneados.contains(u.getImei())) continue;
@@ -702,9 +708,11 @@ public class InventarioFisicoService {
                         fm.put("imei", u.getImei());
                         faltan.add(fm);
                         valorFalta = valorFalta.add(u.getCosto() != null ? u.getCosto() : BigDecimal.ZERO);
+                        ventaFalta = ventaFalta.add(u.getPrecioVenta() != null ? u.getPrecioVenta() : BigDecimal.ZERO);
                     }
                     m.put("faltantesImeis", faltan);
                     valor = valor.subtract(valorFalta);
+                    valorVenta = valorVenta.subtract(ventaFalta);
                 }
             } else {
                 Producto p = productos.get(d.getCodpro());
@@ -715,17 +723,25 @@ public class InventarioFisicoService {
                 BigDecimal costo = p != null && p.getPreciopro() != null ? p.getPreciopro() : BigDecimal.ZERO;
                 m.put("costoUnitario", verCostos ? costo : null);
                 valor = costo.multiply(BigDecimal.valueOf(dif));
+                BigDecimal precioVenta = p != null && p.getPreciopub() != null ? p.getPreciopub() : BigDecimal.ZERO;
+                m.put("precioVentaUnitario", verCostos ? precioVenta : null);
+                valorVenta = precioVenta.multiply(BigDecimal.valueOf(dif));
             }
             m.put("motivo", d.getMotivo());
             m.put("valorDiferencia", verCostos ? valor : null);
+            m.put("valorVentaDiferencia", verCostos ? valorVenta : null);
             if (valor.signum() < 0) valorFaltantes = valorFaltantes.add(valor);
             if (valor.signum() > 0) valorSobrantes = valorSobrantes.add(valor);
+            if (valorVenta.signum() < 0) ventaFaltantes = ventaFaltantes.add(valorVenta);
+            if (valorVenta.signum() > 0) ventaSobrantes = ventaSobrantes.add(valorVenta);
             if (!soloDiferencias || dif != 0) items.add(m);
         }
 
         Map<String, Object> resultado = new LinkedHashMap<>(toMap(a, filas));
         resultado.put("valorFaltantes", verCostos ? valorFaltantes : null);
         resultado.put("valorSobrantes", verCostos ? valorSobrantes : null);
+        resultado.put("valorVentaFaltantes", verCostos ? ventaFaltantes : null);
+        resultado.put("valorVentaSobrantes", verCostos ? ventaSobrantes : null);
         resultado.put("items", items);
         return resultado;
     }

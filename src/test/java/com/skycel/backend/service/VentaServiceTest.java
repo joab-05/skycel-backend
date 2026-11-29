@@ -61,6 +61,7 @@ class VentaServiceTest {
     @Mock private SolicitudDescuentoService solicitudDescuentoService;
     @Mock private ConfiguracionNegocioService configuracionNegocioService;
     @Mock private PermisoService permisoService;
+    @Mock private NotificacionService notificacionService;
 
     @InjectMocks
     private VentaService ventaService;
@@ -704,6 +705,119 @@ class VentaServiceTest {
 
             assertThat(response.getIdventa()).isNotNull();
             verify(cuentaPorCobrarService, never()).crearDesdeVenta(any(), any(), any());
+        }
+    }
+
+    // ── Avisos a la administración: PayJoy y transferencias ──────────────────
+
+    @Nested
+    @DisplayName("crear — aviso a administración (PayJoy y transferencia)")
+    class AvisoAdministracion {
+
+        private void celularDisponible(String imei) {
+            ProductoMaster master = masterCelular();
+            ProductoImei pi = ProductoImei.builder().id(1L).productoMaster(master).tienda(tienda).precioVenta(new BigDecimal("199")).costo(new BigDecimal("100")).imei(imei).estado("DISPONIBLE").build();
+            lenient().when(productoMasterRepository.findById(1)).thenReturn(Optional.of(master));
+            lenient().when(productoImeiRepository.findByImei(imei)).thenReturn(Optional.of(pi));
+        }
+
+        private void accesorioEnStock() {
+            ProductoMaster master = masterAccesorio();
+            lenient().when(productoMasterRepository.findById(2)).thenReturn(Optional.of(master));
+            lenient().when(productoRepository.findByProductoMaster_IdprodmasterAndTienda_CodtiAndActivoTrue(2, CODTI))
+                    .thenReturn(List.of(productoAccesorio(master, BigDecimal.TEN)));
+        }
+
+        private VentaDetalleRequestDto celularAPayjoy() {
+            VentaDetalleRequestDto d = lineaCelular("123456789012345");
+            d.setEnganchePayjoy(new BigDecimal("50"));
+            d.setPlazoMesesPayjoy(6);
+            return d;
+        }
+
+        private com.skycel.backend.dto.venta.VentaPagoDetalleRequestDto pago(int metodo, String monto, String folio) {
+            com.skycel.backend.dto.venta.VentaPagoDetalleRequestDto p = new com.skycel.backend.dto.venta.VentaPagoDetalleRequestDto();
+            p.setMetodoPago((byte) metodo);
+            p.setMonto(new BigDecimal(monto));
+            p.setFolioOperacion(folio);
+            return p;
+        }
+
+        @Test
+        @DisplayName("una venta con PayJoy avisa a los administradores: equipo, enganche, plazo, sucursal, vendedor y venta")
+        void payjoyAvisa() {
+            celularDisponible("123456789012345");
+            VentaRequestDto request = ventaBase(List.of(celularAPayjoy()));
+            request.setMetodoPago((byte) 1);
+
+            ventaService.crear(request, ID_VENDEDOR);
+
+            ArgumentCaptor<String> titulo = ArgumentCaptor.forClass(String.class);
+            verify(notificacionService).notificarAdministradores(eq("VENTA_PAYJOY"), titulo.capture(), eq("#/caja"));
+            assertThat(titulo.getValue()).contains("iPhone 13", "enganche $50", "6 meses", "Sucursal Centro", "Juan Pérez", "venta #500");
+            verify(notificacionService, never()).notificarAdministradores(eq("VENTA_TRANSFERENCIA"), any(), any());
+        }
+
+        @Test
+        @DisplayName("un cobro por transferencia avisa a los administradores con el monto")
+        void transferenciaAvisa() {
+            accesorioEnStock();
+            VentaRequestDto request = ventaBase(List.of(lineaAccesorio((short) 2)));
+            request.setMetodoPago((byte) 3);
+
+            ventaService.crear(request, ID_VENDEDOR);
+
+            ArgumentCaptor<String> titulo = ArgumentCaptor.forClass(String.class);
+            verify(notificacionService).notificarAdministradores(eq("VENTA_TRANSFERENCIA"), titulo.capture(), eq("#/caja"));
+            assertThat(titulo.getValue()).contains("transferencia de $30", "Sucursal Centro", "Juan Pérez");
+            verify(notificacionService, never()).notificarAdministradores(eq("VENTA_PAYJOY"), any(), any());
+        }
+
+        @Test
+        @DisplayName("un pago Mixto avisa solo de la parte pagada por transferencia, con su referencia")
+        void mixtoAvisaSoloLaTransferencia() {
+            accesorioEnStock();
+            VentaRequestDto request = ventaBase(List.of(lineaAccesorio((short) 2)));
+            request.setMetodoPago((byte) 4);
+            request.setPagos(List.of(pago(1, "10", null), pago(3, "20", "REF-778")));
+
+            ventaService.crear(request, ID_VENDEDOR);
+
+            ArgumentCaptor<String> titulo = ArgumentCaptor.forClass(String.class);
+            verify(notificacionService).notificarAdministradores(eq("VENTA_TRANSFERENCIA"), titulo.capture(), eq("#/caja"));
+            assertThat(titulo.getValue()).contains("transferencia de $20", "referencia REF-778");
+        }
+
+        @Test
+        @DisplayName("PayJoy con el enganche por transferencia: llegan los dos avisos")
+        void payjoyYTransferencia() {
+            celularDisponible("123456789012345");
+            VentaRequestDto request = ventaBase(List.of(celularAPayjoy()));
+            request.setMetodoPago((byte) 3);
+
+            ventaService.crear(request, ID_VENDEDOR);
+
+            verify(notificacionService).notificarAdministradores(eq("VENTA_PAYJOY"), any(), any());
+            verify(notificacionService).notificarAdministradores(eq("VENTA_TRANSFERENCIA"), any(), any());
+        }
+
+        @Test
+        @DisplayName("una venta normal en efectivo no avisa a nadie")
+        void efectivoNoAvisa() {
+            accesorioEnStock();
+            VentaRequestDto request = ventaBase(List.of(lineaAccesorio((short) 1)));
+
+            ventaService.crear(request, ID_VENDEDOR);
+
+            verifyNoInteractions(notificacionService);
+        }
+
+        @Test
+        @DisplayName("el monto del aviso no lleva centavos si son cero y los conserva si no")
+        void formatoDelMonto() {
+            assertThat(VentaService.dineroAviso(new BigDecimal("1500.00"))).isEqualTo("$1,500");
+            assertThat(VentaService.dineroAviso(new BigDecimal("1500.5"))).isEqualTo("$1,500.50");
+            assertThat(VentaService.dineroAviso(BigDecimal.ZERO)).isEqualTo("$0");
         }
     }
 
