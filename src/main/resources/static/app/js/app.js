@@ -6112,7 +6112,7 @@ async function cargarReporteSaldos(codti) {
 
 // ── Comisiones ───────────────────────────────────────────────────────────
 
-/** Comisión mensual de encargado (2% de su tienda, sin PayJoy) y comisión PayJoy (por equipo, quien lo venda). */
+/** Comisión mensual de encargado (2% de lo que él vendió y ya se cobró en su tienda, sin PayJoy) y comisión PayJoy (por equipo, quien lo venda). */
 async function pantallaComisiones() {
   const s = Sesion.obtener();
   if (!Sesion.tiene('NOMINA')) { root.innerHTML = '<div class="tarjeta">No tienes permiso para manejar las comisiones.</div>'; return; }
@@ -6187,7 +6187,7 @@ async function cargarListaComisiones(tipo, anio, mes, cont) {
     cont.innerHTML = lista.map((c, i) => `
       <div class="detalle-fila">
         <span class="k">${escapar(c.nombreEmpleado)}${c.nombreTienda ? ' <span class="ayuda">(' + escapar(c.nombreTienda) + ')</span>' : ''}
-          <div class="ayuda">Venta base: ${formatoDinero(c.ventaBase)}</div></span>
+          <div class="ayuda">${tipo === 'encargados' ? 'Vendido y cobrado por él' : 'Venta base'}: ${formatoDinero(c.ventaBase)}</div></span>
         <span class="v">${formatoDinero(c.comision)}
           ${c.pagada
             ? ' <span class="pastilla lista">' + ic('circle-check') + ' Pagada ' + (c.fechaPago || '') + '</span>'

@@ -8,6 +8,8 @@ import com.skycel.backend.domain.entity.Usuario;
 import com.skycel.backend.domain.enums.Rol;
 import com.skycel.backend.dto.comision.ComisionLineaDto;
 import com.skycel.backend.dto.comision.ConfigComisionDto;
+import com.skycel.backend.dto.comision.LineaBaseEncargadoRow;
+import com.skycel.backend.dto.comision.PagoBaseEncargadoRow;
 import com.skycel.backend.dto.comision.VentaPayjoyLineaRow;
 import com.skycel.backend.repository.ComisionPeriodoRepository;
 import com.skycel.backend.repository.ConfigComisionRepository;
@@ -35,7 +37,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Comisiones por venta: la mensual de encargado de tienda (2% de las ventas normales de su sucursal, sin PayJoy)
+ * Comisiones por venta: la mensual de encargado de tienda (2% de lo que ÉL vendió y ya cobró en su sucursal, sin PayJoy)
  * y la de PayJoy (por equipo vendido a crédito, cualquiera que lo venda, por tramo de precio). Mientras un período
  * no se marca pagado, se calcula en vivo (refleja ventas y devoluciones del momento); al pagarlo queda congelado.
  */
@@ -47,6 +49,8 @@ public class ComisionService {
     public static final BigDecimal PAYJOY_TASA_BAJA_DEFECTO = new BigDecimal("2.00");
     public static final BigDecimal PAYJOY_TASA_ALTA_DEFECTO = new BigDecimal("1.50");
     public static final BigDecimal TASA_ENCARGADO_DEFECTO = new BigDecimal("2.00");
+    /** Desde cuándo la comisión de encargado cuenta lo cobrado y no lo vendido (las ventas a crédito anteriores cuentan completas). */
+    public static final LocalDateTime COBRADO_DESDE = LocalDateTime.of(2026, 11, 30, 0, 0);
 
     private final ConfigComisionRepository configRepository;
     private final ComisionPeriodoRepository comisionRepository;
@@ -116,9 +120,7 @@ public class ComisionService {
                     continue;
                 }
 
-                BigDecimal vendido = ventaDetalleRepository.baseComisionEncargado(tienda.getCodti(), rango[0], rango[1]);
-                BigDecimal devuelto = ventaDetalleRepository.devueltoComisionEncargado(tienda.getCodti(), rango[0], rango[1]);
-                BigDecimal base = vendido.subtract(devuelto).max(BigDecimal.ZERO);
+                BigDecimal base = baseDelEncargado(tienda.getCodti(), encargado.getIdusuario(), rango);
                 BigDecimal comision = base.multiply(config.getTasaEncargadoMensual())
                         .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
 
@@ -144,15 +146,38 @@ public class ComisionService {
 
         ConfigComision config = cargarConfig();
         LocalDateTime[] rango = rangoDelMes(anio, mes);
-        BigDecimal vendido = ventaDetalleRepository.baseComisionEncargado(tienda.getCodti(), rango[0], rango[1]);
-        BigDecimal devuelto = ventaDetalleRepository.devueltoComisionEncargado(tienda.getCodti(), rango[0], rango[1]);
-        BigDecimal base = vendido.subtract(devuelto).max(BigDecimal.ZERO);
+        BigDecimal base = baseDelEncargado(tienda.getCodti(), encargado.getIdusuario(), rango);
         BigDecimal comision = base.multiply(config.getTasaEncargadoMensual())
                 .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
 
         ComisionPeriodo registro = marcarPagada(ComisionPeriodo.TIPO_ENCARGADO_MENSUAL, perfil, tienda, anio, mes,
                 base, config.getTasaEncargadoMensual(), comision, username);
         return toLineaDto(registro, encargado.getNombreCompleto(), tienda.getNombre());
+    }
+
+    /**
+     * Lo COBRADO de lo que el encargado vendió en su tienda: de cada venta, la parte pagada al momento más los abonos
+     * recibidos en el mes (de ventas a crédito de cualquier mes), menos lo devuelto. Una venta a crédito no comisiona
+     * por lo que aún no se cobra. Las ventas anteriores al {@link #COBRADO_DESDE} se cuentan completas, como antes,
+     * para no pagar dos veces meses ya liquidados con la regla anterior.
+     */
+    private BigDecimal baseDelEncargado(Integer codti, Integer idusuario, LocalDateTime[] rango) {
+        BigDecimal cobrado = BigDecimal.ZERO;
+        for (LineaBaseEncargadoRow l : ventaDetalleRepository.lineasBaseEncargado(codti, idusuario, rango[0], rango[1])) {
+            BigDecimal monto = l.getMonto() != null ? l.getMonto() : BigDecimal.ZERO;
+            if (l.getIdcuenta() != null && !l.getFechaVenta().isBefore(COBRADO_DESDE)
+                    && l.getTotalVenta() != null && l.getTotalVenta().signum() > 0
+                    && l.getMontoAbonado() != null && l.getMontoAbonado().compareTo(l.getTotalVenta()) < 0) {
+                monto = monto.multiply(l.getMontoAbonado().max(BigDecimal.ZERO)).divide(l.getTotalVenta(), 10, RoundingMode.HALF_UP);
+            }
+            cobrado = cobrado.add(monto);
+        }
+        for (PagoBaseEncargadoRow p : ventaDetalleRepository.pagosBaseEncargado(codti, idusuario, rango[0], rango[1])) {
+            if (p.getFechaVenta().isBefore(COBRADO_DESDE) || p.getTotalVenta() == null || p.getTotalVenta().signum() <= 0) continue;
+            cobrado = cobrado.add(p.getMonto().multiply(p.getElegibleVenta()).divide(p.getTotalVenta(), 10, RoundingMode.HALF_UP));
+        }
+        BigDecimal devuelto = ventaDetalleRepository.devueltoComisionEncargado(codti, idusuario, rango[0], rango[1]);
+        return cobrado.subtract(devuelto).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
     }
 
     // ── Comisión PayJoy (por equipo, quien lo venda) ────────────────────────

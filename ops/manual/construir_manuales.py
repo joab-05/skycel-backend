@@ -1418,12 +1418,12 @@ Aquí se da de alta a quien va a usar el sistema: su **rol** y su contraseña (t
 @@L - **③** **Neto a pagar:** abajo está el botón para **pagarle** desde una caja.
 
 ### Comisiones
-Elige el **mes**. **Encargados** muestra su comisión (un porcentaje de lo que vendió su sucursal, sin PayJoy) y **PayJoy** la de cada equipo, para quien lo vendió. **Marcar pagada** la congela. **Tasas** cambia los porcentajes.
+Elige el **mes**. **Encargados** muestra su comisión: un porcentaje de lo que **el propio encargado vendió y ya se cobró** en su sucursal (equipos, accesorios y servicios de la tienda, con los precios autorizados incluidos; no cuentan las ventas de otros vendedores, PayJoy, regalos, ni lo de reparaciones y órdenes de servicio). Una venta a crédito cuenta solo por lo abonado y, conforme el cliente liquida, suma en el mes en que se cobra. Las devoluciones se restan. **PayJoy** muestra la de cada equipo, para quien lo vendió. **Marcar pagada** la congela. **Tasas** cambia los porcentajes.
 
 @@IMG comisiones.png | Las comisiones del mes.@@
 @@L - **①** **Mes y año** que se consultan.
 @@L - **②** **Tasas:** cambia el porcentaje de la comisión de los encargados y los de PayJoy.
-@@L - **③** **Encargados (mensual):** su comisión sobre la venta de su sucursal en el mes.
+@@L - **③** **Encargados (mensual):** su comisión sobre lo que él vendió y ya cobró en el mes.
 @@L - **④** **Marcar pagada:** cuando ya se pagó, la comisión deja de recalcularse.
 @@L - **⑤** **PayJoy (por equipo):** la comisión por los equipos a crédito vendidos.
 

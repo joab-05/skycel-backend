@@ -94,31 +94,63 @@ public interface VentaDetalleRepository extends JpaRepository<VentaDetalle, Inte
     List<TopProductoRow> topPorMonto(@Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta,
                                       @Param("codtis") List<Integer> codtis, Pageable limite);
 
-    /** Base para la comisión mensual de encargado: ventas NORMALES (sin PayJoy) de Equipo/Accesorio de su tienda,
-     *  sin regalos ni líneas con precio distinto al del sistema (no deben incentivar ese tipo de excepción). */
+    /**
+     * Base para la comisión mensual de encargado: las líneas que ÉL vendió en su tienda (equipos, accesorios y
+     * servicios de la tienda), sin PayJoy (tiene su propia comisión), regalos, mano de obra de reparación ni lo cobrado
+     * por una orden de servicio. Los precios autorizados SÍ cuentan. Se devuelven por línea con lo que
+     * pagó el cliente al momento, porque lo que quedó a crédito solo cuenta conforme se cobra.
+     */
     @Query("""
-            SELECT COALESCE(SUM(d.precioUnitarioFinal * d.cantidad), 0)
-            FROM VentaDetalle d JOIN d.venta v
+            SELECT new com.skycel.backend.dto.comision.LineaBaseEncargadoRow(
+                v.idventa, v.fechaVenta, d.precioUnitarioFinal * d.cantidad, v.total, v.montoAbonado, c.idcuenta)
+            FROM VentaDetalle d JOIN d.venta v LEFT JOIN CuentaPorCobrar c ON c.venta.idventa = v.idventa
             WHERE v.estado = 1 AND d.enganchePayjoy IS NULL AND v.tienda.codti = :codti
+            AND v.usuarioVendedor.idusuario = :idusuario
             AND v.fechaVenta BETWEEN :desde AND :hasta
-            AND d.productoMaster.tipo <> com.skycel.backend.domain.enums.TipoProducto.SERVICIO
+            AND NOT EXISTS (SELECT 1 FROM OrdenServicio o WHERE o.venta.idventa = v.idventa)
+            AND (d.productoMaster.tipo <> com.skycel.backend.domain.enums.TipoProducto.SERVICIO OR d.productoMaster.paraReparacion IS NULL OR d.productoMaster.paraReparacion = false)
             AND (d.esRegalo IS NULL OR d.esRegalo = false)
-            AND (d.precioAutorizado IS NULL OR d.precioAutorizado = false)
             """)
-    java.math.BigDecimal baseComisionEncargado(@Param("codti") Integer codti,
-                                                @Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta);
+    List<com.skycel.backend.dto.comision.LineaBaseEncargadoRow> lineasBaseEncargado(
+            @Param("codti") Integer codti, @Param("idusuario") Integer idusuario,
+            @Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta);
 
-    /** Lo devuelto (procesado) de esas mismas ventas, para restarlo de la base mientras el período siga pendiente. */
+    /**
+     * Abonos hechos en el rango a ventas a crédito del encargado (de cualquier mes), con el total de la venta y la parte
+     * de ella que cuenta para la comisión, para sumar al mes en que se cobró solo esa parte del abono.
+     */
+    @Query("""
+            SELECT new com.skycel.backend.dto.comision.PagoBaseEncargadoRow(
+                v.idventa, v.fechaVenta, p.monto, v.total,
+                (SELECT COALESCE(SUM(d.precioUnitarioFinal * d.cantidad), 0) FROM VentaDetalle d
+                 WHERE d.venta.idventa = v.idventa AND d.enganchePayjoy IS NULL
+                 AND NOT EXISTS (SELECT 1 FROM OrdenServicio o WHERE o.venta.idventa = v.idventa)
+                 AND (d.productoMaster.tipo <> com.skycel.backend.domain.enums.TipoProducto.SERVICIO OR d.productoMaster.paraReparacion IS NULL OR d.productoMaster.paraReparacion = false)
+                 AND (d.esRegalo IS NULL OR d.esRegalo = false)))
+            FROM PagoCuenta p JOIN p.cuentaPorCobrar c JOIN c.venta v
+            WHERE v.estado = 1 AND v.tienda.codti = :codti AND v.usuarioVendedor.idusuario = :idusuario
+            AND p.fechaPago BETWEEN :desde AND :hasta
+            """)
+    List<com.skycel.backend.dto.comision.PagoBaseEncargadoRow> pagosBaseEncargado(
+            @Param("codti") Integer codti, @Param("idusuario") Integer idusuario,
+            @Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta);
+
+    /** Lo devuelto (procesado) de esas mismas líneas, para restarlo de la base mientras el período siga pendiente.
+     *  (Una venta a crédito no admite devoluciones, así que esto solo afecta ventas ya cobradas.) */
     @Query("""
             SELECT COALESCE(SUM(dd.cantidad * dd.precioUnitario), 0)
             FROM DevolucionDetalle dd
             WHERE dd.devolucion.estado = 2
             AND dd.iddetalleVenta IN (
                 SELECT d.iddetalleVenta FROM VentaDetalle d JOIN d.venta v
-                WHERE d.enganchePayjoy IS NULL AND v.tienda.codti = :codti AND v.fechaVenta BETWEEN :desde AND :hasta
+                WHERE d.enganchePayjoy IS NULL AND v.tienda.codti = :codti AND v.usuarioVendedor.idusuario = :idusuario
+                AND v.fechaVenta BETWEEN :desde AND :hasta
+                AND NOT EXISTS (SELECT 1 FROM OrdenServicio o WHERE o.venta.idventa = v.idventa)
+                AND (d.productoMaster.tipo <> com.skycel.backend.domain.enums.TipoProducto.SERVICIO OR d.productoMaster.paraReparacion IS NULL OR d.productoMaster.paraReparacion = false)
+                AND (d.esRegalo IS NULL OR d.esRegalo = false)
             )
             """)
-    java.math.BigDecimal devueltoComisionEncargado(@Param("codti") Integer codti,
+    java.math.BigDecimal devueltoComisionEncargado(@Param("codti") Integer codti, @Param("idusuario") Integer idusuario,
                                                      @Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta);
 
     /** Cada línea de equipo vendida a crédito PayJoy en el rango (quién la vendió y en cuánto), para calcular

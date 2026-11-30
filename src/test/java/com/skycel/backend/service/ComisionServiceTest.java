@@ -7,6 +7,8 @@ import com.skycel.backend.domain.entity.Tienda;
 import com.skycel.backend.domain.entity.Usuario;
 import com.skycel.backend.domain.enums.Rol;
 import com.skycel.backend.dto.comision.ComisionLineaDto;
+import com.skycel.backend.dto.comision.LineaBaseEncargadoRow;
+import com.skycel.backend.dto.comision.PagoBaseEncargadoRow;
 import com.skycel.backend.dto.comision.VentaPayjoyLineaRow;
 import com.skycel.backend.repository.ComisionPeriodoRepository;
 import com.skycel.backend.repository.ConfigComisionRepository;
@@ -81,6 +83,7 @@ class ComisionServiceTest {
             return c;
         });
         lenient().when(devolucionDetalleRepository.cantidadEnTramiteOProcesada(anyInt())).thenReturn(0L);
+        lenient().when(ventaDetalleRepository.devueltoComisionEncargado(any(), any(), any(), any())).thenReturn(BigDecimal.ZERO);
     }
 
     // ── Configuración ────────────────────────────────────────────────────────
@@ -99,11 +102,18 @@ class ComisionServiceTest {
 
     // ── Comisión de encargado ────────────────────────────────────────────────
 
+    private static final LocalDateTime DIC = LocalDateTime.of(2026, 12, 5, 12, 0);
+
+    private LineaBaseEncargadoRow linea(int idventa, LocalDateTime fecha, String monto, String total, String abonado, Integer idcuenta) {
+        return new LineaBaseEncargadoRow(idventa, fecha, new BigDecimal(monto), new BigDecimal(total), new BigDecimal(abonado), idcuenta);
+    }
+
     @Test
-    @DisplayName("calcularEncargados: 2% de la venta neta (ventas menos devoluciones procesadas) de su tienda")
+    @DisplayName("calcularEncargados: 2% de lo que vendió y cobró (ventas menos devoluciones procesadas) de su tienda")
     void calcularEncargados_2PorcientoNeto() {
-        when(ventaDetalleRepository.baseComisionEncargado(eq(2), any(), any())).thenReturn(new BigDecimal("10000"));
-        when(ventaDetalleRepository.devueltoComisionEncargado(eq(2), any(), any())).thenReturn(new BigDecimal("1000"));
+        when(ventaDetalleRepository.lineasBaseEncargado(eq(2), eq(4), any(), any())).thenReturn(List.of(
+                linea(1, DIC, "6000", "6000", "6000", null), linea(2, DIC, "4000", "4000", "4000", null)));
+        when(ventaDetalleRepository.devueltoComisionEncargado(eq(2), eq(4), any(), any())).thenReturn(new BigDecimal("1000"));
         when(comisionRepository.findByTipoAndEmpleado_IdempleadoAndAnioAndMes(ComisionPeriodo.TIPO_ENCARGADO_MENSUAL, 10, 2026, 9))
                 .thenReturn(Optional.empty());
 
@@ -132,14 +142,77 @@ class ComisionServiceTest {
 
         assertThat(r.get(0).getComision()).isEqualByComparingTo("100.00");
         assertThat(r.get(0).isPagada()).isTrue();
-        verify(ventaDetalleRepository, never()).baseComisionEncargado(any(), any(), any());
+        verify(ventaDetalleRepository, never()).lineasBaseEncargado(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("calcularEncargados: solo cuentan las ventas del propio encargado (se consulta por su usuario y su tienda)")
+    void calcularEncargados_soloSusVentas() {
+        service.calcularEncargados(2026, 12);
+
+        verify(ventaDetalleRepository).lineasBaseEncargado(eq(2), eq(4), any(), any());
+        verify(ventaDetalleRepository).pagosBaseEncargado(eq(2), eq(4), any(), any());
+        verify(ventaDetalleRepository).devueltoComisionEncargado(eq(2), eq(4), any(), any());
+    }
+
+    @Test
+    @DisplayName("calcularEncargados: una venta a crédito solo cuenta lo abonado al momento")
+    void calcularEncargados_creditoSoloLoAbonado() {
+        // 5,000 vendidos con 500 de abono y cuenta por cobrar: cuenta el 10%
+        when(ventaDetalleRepository.lineasBaseEncargado(eq(2), eq(4), any(), any())).thenReturn(List.of(
+                linea(1, DIC, "5000", "5000", "500", 99)));
+
+        ComisionLineaDto l = service.calcularEncargados(2026, 12).get(0);
+
+        assertThat(l.getVentaBase()).isEqualByComparingTo("500.00");
+        assertThat(l.getComision()).isEqualByComparingTo("10.00");
+    }
+
+    @Test
+    @DisplayName("calcularEncargados: con varias líneas el abono se reparte en proporción y nada se pierde")
+    void calcularEncargados_creditoVariasLineas() {
+        when(ventaDetalleRepository.lineasBaseEncargado(eq(2), eq(4), any(), any())).thenReturn(List.of(
+                linea(1, DIC, "3000", "5000", "1000", 99), linea(1, DIC, "2000", "5000", "1000", 99)));
+
+        assertThat(service.calcularEncargados(2026, 12).get(0).getVentaBase()).isEqualByComparingTo("1000.00");
+    }
+
+    @Test
+    @DisplayName("calcularEncargados: un abono posterior suma, de esa venta, solo la parte que comisiona (sin regalos ni reparaciones)")
+    void calcularEncargados_abonoPosteriorSuma() {
+        // venta de 6,000 con 1,000 de un regalo: elegible 5,000. Abono de 600 → cuenta 500.
+        when(ventaDetalleRepository.pagosBaseEncargado(eq(2), eq(4), any(), any())).thenReturn(List.of(
+                new PagoBaseEncargadoRow(1, DIC, new BigDecimal("600"), new BigDecimal("6000"), new BigDecimal("5000"))));
+
+        assertThat(service.calcularEncargados(2027, 1).get(0).getVentaBase()).isEqualByComparingTo("500.00");
+    }
+
+    @Test
+    @DisplayName("calcularEncargados: las ventas a crédito anteriores a la regla cuentan completas y sus abonos no vuelven a sumar")
+    void calcularEncargados_antesDelCorteComoAntes() {
+        LocalDateTime antes = LocalDateTime.of(2026, 10, 10, 12, 0);
+        when(ventaDetalleRepository.lineasBaseEncargado(eq(2), eq(4), any(), any())).thenReturn(List.of(
+                linea(1, antes, "5000", "5000", "500", 99)));
+        when(ventaDetalleRepository.pagosBaseEncargado(eq(2), eq(4), any(), any())).thenReturn(List.of(
+                new PagoBaseEncargadoRow(1, antes, new BigDecimal("1000"), new BigDecimal("5000"), new BigDecimal("5000"))));
+
+        assertThat(service.calcularEncargados(2026, 12).get(0).getVentaBase()).isEqualByComparingTo("5000.00");
+    }
+
+    @Test
+    @DisplayName("calcularEncargados: una venta con abono menor pero sin cuenta por cobrar (p. ej. PayJoy) no se prorratea")
+    void calcularEncargados_sinCuentaNoProrratea() {
+        when(ventaDetalleRepository.lineasBaseEncargado(eq(2), eq(4), any(), any())).thenReturn(List.of(
+                linea(1, DIC, "800", "5000", "500", null)));
+
+        assertThat(service.calcularEncargados(2026, 12).get(0).getVentaBase()).isEqualByComparingTo("800.00");
     }
 
     @Test
     @DisplayName("marcarPagadaEncargado: congela el monto; pagarla dos veces da 409")
     void marcarPagadaEncargado_congelaYNoDuplica() {
-        when(ventaDetalleRepository.baseComisionEncargado(eq(2), any(), any())).thenReturn(new BigDecimal("1000"));
-        when(ventaDetalleRepository.devueltoComisionEncargado(eq(2), any(), any())).thenReturn(BigDecimal.ZERO);
+        when(ventaDetalleRepository.lineasBaseEncargado(eq(2), eq(4), any(), any())).thenReturn(List.of(
+                linea(1, DIC, "1000", "1000", "1000", null)));
         when(comisionRepository.findByTipoAndEmpleado_IdempleadoAndAnioAndMes(ComisionPeriodo.TIPO_ENCARGADO_MENSUAL, 10, 2026, 9))
                 .thenReturn(Optional.empty());
 
