@@ -99,7 +99,7 @@ La caja de tu tienda debe estar **abierta**. Si está cerrada, aparece el formul
 ### Cómo vender
 1. Escribe en el buscador parte del nombre, el código o el IMEI, o elige una categoría (Equipos, Accesorios…).
 2. Toca el producto para agregarlo al carrito. Si tocas el mismo accesorio otra vez, sube la cantidad (sin pasar de las piezas que hay).
-3. Elige la **forma de pago**: **Efectivo**, **Transferencia** o **Mixto**. La tarjeta aparece solo si el administrador la habilita en **Ajustes**.
+3. Elige la **forma de pago**: **Efectivo**, **Transferencia** o **Mixto**. La tarjeta aparece solo si el administrador la habilita en **Ajustes**. A quien tiene el permiso de **crédito personal** (por omisión, administración) también le aparece **A crédito**, para entregar mercancía a un conocido o familiar sin cobrarla toda (ver «Crédito personal» más abajo).
 4. En efectivo escribe lo que **recibes**; el sistema calcula el **cambio**.
 5. Pulsa **Cobrar**. Si tocas dos veces por error, el sistema cobra **una sola vez**.
 
@@ -149,6 +149,9 @@ El cliente es **opcional**: sin marcar **Registrar cliente**, la venta queda de 
 - **«Stock insuficiente»**: ya no hay más piezas de ese producto en la tienda.
 - **«El IMEI no está disponible»**: el equipo ya se vendió, está en otra tienda, en traspaso o en garantía, o está mal escrito. Búscalo en **Equipos**.
 - **«El precio de … es $X»**: los precios se definen en Inventario; el punto de venta no los cambia.
+
+### Crédito personal
+Solo con el permiso *Dar mercancía a crédito a conocidos o familiares* (**Permisos**, grupo Ventas; por omisión, administración). Antes de cobrar marca **Registrar cliente** y busca o registra a la persona: **un crédito siempre es a un cliente registrado**. Al elegir **A crédito** como forma de pago aparecen el **abono de hoy** (puede ser $0), con qué se paga (efectivo o transferencia) y la **fecha límite** (30 días por omisión). Se entrega la mercancía, solo el abono entra a la caja (si es en efectivo) y **el saldo queda como cuenta por cobrar** del cliente, donde se cobra después con **Abonar**. Un equipo PayJoy no se combina con un crédito personal: cóbralos por separado.
 
 ## Caja
 

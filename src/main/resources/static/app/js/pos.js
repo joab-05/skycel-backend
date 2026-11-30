@@ -164,8 +164,21 @@ function posAplicarPromocion() {
 
 function posMetodoCarrito() { return Number(document.getElementById('pv-metodo')?.value || 1); }
 
+// Crédito personal («A crédito»): se entrega la mercancía sin cobrarla toda y el saldo queda como cuenta por cobrar del cliente.
+// Solo con el permiso CREDITO_PERSONAL (por omisión, administración) y a un cliente registrado. El «5» solo existe en esta pantalla:
+// al servidor se le manda la forma en que se paga el abono, el monto abonado y la fecha límite.
+const POS_METODO_CREDITO = 5;
+const posEsCredito = () => posMetodoCarrito() === POS_METODO_CREDITO;
+const posAbonoCredito = () => posRedondear(Math.max(0, Number(document.getElementById('pv-cr-abono')?.value) || 0));
+const posAbonoCon = () => Number(document.getElementById('pv-cr-con')?.value || 1);
+/** yyyy-mm-dd de hoy más n días, con la fecha local (no la UTC). */
+function posFechaEn(dias) {
+  const d = new Date(); d.setDate(d.getDate() + dias);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 /** Con qué se paga el enganche de un equipo a crédito: lo que se elija en el renglón o, si no se eligió, lo mismo que el resto de la venta (en Mixto, efectivo). */
-const posMetodoEnganche = (i) => i.metodoEnganche || (posMetodoCarrito() === 4 ? 1 : posMetodoCarrito());
+const posMetodoEnganche = (i) => i.metodoEnganche || (posMetodoCarrito() === 4 || posMetodoCarrito() === POS_METODO_CREDITO ? 1 : posMetodoCarrito());
 
 /** Lo que se cobra en cada forma de pago cuando el método es Mixto (efectivo, tarjeta y transferencia). */
 function posMixtoDesglose() {
@@ -196,6 +209,10 @@ function posTotales() {
   const contado = posCarrito.filter(i => i.formaPago !== 'PayJoy').reduce((s, i) => s + posImporte(i), 0);
   const enganches = posCarrito.filter(i => i.formaPago === 'PayJoy').reduce((s, i) => s + Number(i.enganche || 0), 0);
   const metodo = posMetodoCarrito();
+  if (metodo === POS_METODO_CREDITO) {
+    const total = posRedondear(contado + enganches), abono = posAbonoCredito();
+    return { contado: posRedondear(contado), enganches: posRedondear(enganches), total, efectivo: posAbonoCon() === 1 ? abono : 0, credito: true, abono, saldo: posRedondear(total - abono) };
+  }
   const efectivoContado = metodo === 1 ? contado : (metodo === 4 && contado > 0 ? posMixtoDesglose()[1] : 0);
   const efectivo = efectivoContado + posCarrito.filter(i => i.formaPago === 'PayJoy' && posMetodoEnganche(i) === 1).reduce((s, i) => s + posCobroHoy(i), 0);
   return { contado: posRedondear(contado), enganches: posRedondear(enganches), total: posRedondear(contado + enganches), efectivo: posRedondear(efectivo) };
@@ -306,6 +323,16 @@ async function pantallaPOS() {
         </div>
         <div id="pv-mx-estado" class="mixto-estado"></div>
       </div>
+      <div id="pv-credito-cont" class="oculto">
+        <label>Abono hoy</label>
+        <input id="pv-cr-abono" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0">
+        <label>El abono se paga con</label>
+        <select id="pv-cr-con"><option value="1">Efectivo</option><option value="3">Transferencia</option></select>
+        <label>Fecha límite para liquidar</label>
+        <input id="pv-cr-vence" type="date">
+        <div class="ayuda">Se entrega la mercancía y el saldo queda como cuenta por cobrar del cliente. Requiere un cliente registrado.</div>
+        <div id="pv-cr-estado" class="mixto-estado"></div>
+      </div>
       <div id="pv-efectivo-cont">
         <label>Monto recibido en efectivo</label>
         <input id="pv-recibido" type="number" inputmode="decimal" min="0" step="0.01">
@@ -338,8 +365,12 @@ async function pantallaPOS() {
 
   // La tarjeta solo si el negocio ya la acepta
   const selMetodo = document.getElementById('pv-metodo');
-  selMetodo.innerHTML = [['1', 'Efectivo'], posConfig.aceptaTarjeta ? ['2', 'Tarjeta'] : null, ['3', 'Transferencia'], ['4', 'Mixto']].filter(Boolean)
+  selMetodo.innerHTML = [['1', 'Efectivo'], posConfig.aceptaTarjeta ? ['2', 'Tarjeta'] : null, ['3', 'Transferencia'], ['4', 'Mixto'],
+      Sesion.tiene('CREDITO_PERSONAL') ? [String(POS_METODO_CREDITO), 'A crédito'] : null].filter(Boolean)
     .map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+  document.getElementById('pv-cr-con').innerHTML = [['1', 'Efectivo'], posConfig.aceptaTarjeta ? ['2', 'Tarjeta'] : null, ['3', 'Transferencia']].filter(Boolean)
+    .map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+  document.getElementById('pv-cr-vence').value = posFechaEn(30);
   document.getElementById('pv-mx-tar-cont').classList.toggle('oculto', !posConfig.aceptaTarjeta);
 
   // Caja de la tienda (se valida de nuevo al cobrar)
@@ -412,7 +443,8 @@ async function pantallaPOS() {
   const actualizarMetodo = () => { actualizarCarritoPOS(); };
   selMetodo.onchange = actualizarMetodo;
   document.getElementById('pv-recibido').addEventListener('input', actualizarCambioPOS);
-  ['pv-mx-efe', 'pv-mx-tar', 'pv-mx-tra'].forEach(id => document.getElementById(id).addEventListener('input', actualizarTotalesPOS));
+  ['pv-mx-efe', 'pv-mx-tar', 'pv-mx-tra', 'pv-cr-abono'].forEach(id => document.getElementById(id).addEventListener('input', actualizarTotalesPOS));
+  document.getElementById('pv-cr-con').addEventListener('change', actualizarTotalesPOS);
 
   actualizarCarritoPOS();
   if (posSondeo) clearInterval(posSondeo);
@@ -431,6 +463,13 @@ async function pantallaPOS() {
       if (!confirm('Hay un descuento esperando respuesta del administrador. Si cobras ahora se cobra sin ese descuento. ¿Continuar?')) return;
     }
     const tot = posTotales();
+    if (posEsCredito()) {
+      if (posCarrito.some(i => i.formaPago === 'PayJoy')) { mostrarMensaje(root, 'Un equipo a crédito con PayJoy no se combina con un crédito personal: cobra aparte cada cosa.', 'error'); return; }
+      if (!chkCliente.checked || !clienteSel?.idcliente) { mostrarMensaje(root, 'Un crédito se da a un cliente registrado: marca «Registrar cliente» y busca o registra a la persona.', 'error'); return; }
+      if (tot.abono + 0.004 >= tot.total) { mostrarMensaje(root, `El abono debe ser menor al total (${formatoDinero(tot.total)}): si paga todo, elige Efectivo o Transferencia.`, 'error'); return; }
+      const vence = document.getElementById('pv-cr-vence').value;
+      if (!vence || vence < posFechaEn(0)) { mostrarMensaje(root, 'La fecha límite no puede estar vacía ni ser anterior a hoy.', 'error'); return; }
+    }
     if (posMetodoCarrito() === 4 && tot.contado > 0.004) {
       const m = posMixtoEstado(tot.contado);
       if (!m.ok) { mostrarMensaje(root, m.texto, 'error'); return; }
@@ -443,14 +482,17 @@ async function pantallaPOS() {
     e.target.innerHTML = '<span class="spinner"></span> Cobrando...';
     try {
       // UNA venta con todo el carrito. Si se paga de una sola forma, esa es la forma de pago; si no, es un pago Mixto con su desglose.
-      const formas = posCobroPorForma();
+      const credito = posEsCredito();
+      const formas = credito ? [] : posCobroPorForma();
       const payload = {
         codti, idCaja,
         idcliente: clienteSel?.idcliente ?? null,
         tipoComprobante: 1,
-        metodoPago: formas.length <= 1 ? (formas[0]?.metodoPago ?? 1) : 4,
-        tipoVenta: posCarrito.some(i => i.formaPago === 'PayJoy') ? 1 : 0,
-        montoAbonado: posRedondear(posCarrito.reduce((sum, i) => sum + posCobroHoy(i), 0)),
+        // Crédito personal: se cobra solo el abono, con la forma elegida, y el resto queda como cuenta por cobrar hasta la fecha límite
+        metodoPago: credito ? posAbonoCon() : (formas.length <= 1 ? (formas[0]?.metodoPago ?? 1) : 4),
+        tipoVenta: !credito && posCarrito.some(i => i.formaPago === 'PayJoy') ? 1 : 0,
+        montoAbonado: credito ? posAbonoCredito() : posRedondear(posCarrito.reduce((sum, i) => sum + posCobroHoy(i), 0)),
+        fechaVencimientoCredito: credito ? document.getElementById('pv-cr-vence').value : undefined,
         pagos: formas.length > 1 ? formas : undefined,
         observaciones: document.getElementById('pv-obs').value.trim() || null,
         claveOffline: uuid(),
@@ -459,7 +501,9 @@ async function pantallaPOS() {
       };
       const venta = await api('POST', '/api/ventas', payload);
       const cambio = tot.efectivo > 0 ? Math.max(0, recibido - tot.efectivo) : 0;
-      mostrarMensaje(root, `Venta #${venta.idventa} registrada. Cobrado hoy ${formatoDinero(tot.total)}${tot.efectivo > 0 ? ' · Cambio ' + formatoDinero(cambio) : ''}.`, 'ok');
+      mostrarMensaje(root, credito
+        ? `Venta #${venta.idventa} a crédito registrada. Abono hoy ${formatoDinero(tot.abono)}${tot.efectivo > 0 ? ' · Cambio ' + formatoDinero(cambio) : ''} · Saldo ${formatoDinero(tot.saldo)} por cobrar.`
+        : `Venta #${venta.idventa} registrada. Cobrado hoy ${formatoDinero(tot.total)}${tot.efectivo > 0 ? ' · Cambio ' + formatoDinero(cambio) : ''}.`, 'ok');
       posCarrito = [];
       posCatalogoCache.productos = null;   // el stock cambió: el próximo POS pide el catálogo fresco
       setTimeout(() => pantallaPOS(), 1400);
@@ -535,7 +579,16 @@ function actualizarTotalesPOS() {
   const pill = document.getElementById('pv-items');
   if (pill) pill.textContent = `${piezas} ${piezas === 1 ? 'item' : 'items'}`;
   const hayPayjoy = t.enganches > 0 || posCarrito.some(i => i.formaPago === 'PayJoy');
-  contTotal.innerHTML = `<span class="bt-detalle">${hayPayjoy ? `Contado ${formatoDinero(t.contado)} · Enganches ${formatoDinero(t.enganches)}` : `${piezas} ${piezas === 1 ? 'artículo' : 'artículos'}`}</span><span class="bt-total"><small>${hayPayjoy ? 'Total hoy' : 'Total'}</small> ${formatoDinero(t.total)}</span>`;
+  contTotal.innerHTML = t.credito
+    ? `<span class="bt-detalle">Total ${formatoDinero(t.total)} · Saldo a crédito ${formatoDinero(Math.max(0, t.saldo))}</span><span class="bt-total"><small>Abono hoy</small> ${formatoDinero(t.abono)}</span>`
+    : `<span class="bt-detalle">${hayPayjoy ? `Contado ${formatoDinero(t.contado)} · Enganches ${formatoDinero(t.enganches)}` : `${piezas} ${piezas === 1 ? 'artículo' : 'artículos'}`}</span><span class="bt-total"><small>${hayPayjoy ? 'Total hoy' : 'Total'}</small> ${formatoDinero(t.total)}</span>`;
+  document.getElementById('pv-credito-cont')?.classList.toggle('oculto', !t.credito);
+  const estadoCr = document.getElementById('pv-cr-estado');
+  if (estadoCr && t.credito) {
+    const ok = t.total > 0 && t.abono + 0.004 < t.total;
+    estadoCr.textContent = t.total <= 0 ? '' : ok ? `Queda por cobrar ${formatoDinero(t.saldo)}` : `El abono debe ser menor al total (${formatoDinero(t.total)})`;
+    estadoCr.className = 'mixto-estado ' + (ok ? 'ok' : 'falta');
+  }
   document.getElementById('pv-efectivo-cont')?.classList.toggle('oculto', t.efectivo <= 0.004);
   const mixto = posMetodoCarrito() === 4 && t.contado > 0.004;
   document.getElementById('pv-mixto-cont')?.classList.toggle('oculto', !mixto);
