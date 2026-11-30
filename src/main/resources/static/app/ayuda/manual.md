@@ -212,7 +212,7 @@ Un encargado solo ve los cortes de su tienda; el administrador, los de todas. Ne
 La **bodega** también tiene su caja: ahí llega el **efectivo de las ventas de las tiendas**.
 1. Un administrador entra a **Caja**, elige la **bodega** en el selector de sucursal y pulsa **Nueva caja**.
 2. Cada día se **abre** con su fondo, como cualquier caja.
-3. Cuando una tienda entrega su efectivo, la tienda registra una **salida** con el motivo **Traslado a bodega** y la bodega una **entrada** con el motivo **Efectivo de sucursal**. En la nota escribe de qué tienda y de qué día es.
+3. Cuando una tienda entrega su efectivo, la tienda registra **una sola salida** con el motivo **Traslado a bodega**. El sistema registra **solo** la entrada correspondiente, con el motivo **Efectivo de sucursal**, en la caja de **Administración** (la sucursal cuyo nombre lleva «Administración») o, si no hay, en la de la bodega; la entrada dice de qué tienda viene y queda ligada a la salida. **«Efectivo de sucursal» ya no se captura a mano.** Si se corrige o se quita el traslado de un corte cerrado, la entrada se ajusta o se quita sola. Si no existe una caja de Administración o de bodega (o hay varias sin una principal), el traslado se guarda igual y los administradores reciben un aviso para crearla. En la nota escribe de qué día es.
 4. Al final del día se **cierra** con su corte.
 
 ## Devoluciones

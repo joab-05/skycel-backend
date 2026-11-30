@@ -48,10 +48,13 @@ public class MotivoCajaService {
     public static final String FONDO_APERTURA    = "Fondo de apertura";
     public static final String AJUSTE_APERTURA   = "Ajuste de apertura";
     public static final String RETIRO_CIERRE     = "Retiro por cierre de caja";
+    /** Lo que sale de una sucursal hacia la bodega (se captura a mano) y lo que entra solo a la caja de la bodega/Administración. */
+    public static final String TRASLADO_BODEGA   = "Traslado a bodega";
+    public static final String EFECTIVO_SUCURSAL = "Efectivo de sucursal";
 
     private static final Set<String> DEL_SISTEMA =
             Set.of(VENTA, CANCELACION_VENTA, ABONO_CUENTA, ANTICIPO_SERVICIO, DEVOLUCION_ANTICIPO, DEVOLUCION_VENTA,
-                    PAGO_PROVEEDOR, PAGO_NOMINA, PRESTAMO_EMPLEADO, FONDO_APERTURA, AJUSTE_APERTURA, RETIRO_CIERRE);
+                    PAGO_PROVEEDOR, PAGO_NOMINA, PRESTAMO_EMPLEADO, FONDO_APERTURA, AJUSTE_APERTURA, RETIRO_CIERRE, EFECTIVO_SUCURSAL);
 
     private record MotivoBase(String nombre, byte tipoMov, byte catSat) {}
 
@@ -71,8 +74,8 @@ public class MotivoCajaService {
             new MotivoBase("Gasto operativo",    SALIDA,  CAT_OPERATIVO),
             new MotivoBase(PAGO_NOMINA,          SALIDA,  CAT_NOMINA),
             new MotivoBase(PRESTAMO_EMPLEADO,    SALIDA,  CAT_NOMINA),
-            new MotivoBase("Traslado a bodega",  SALIDA,  CAT_TRASLADO),
-            new MotivoBase("Efectivo de sucursal", ENTRADA, CAT_TRASLADO),   // lo que la bodega recibe de las tiendas
+            new MotivoBase(TRASLADO_BODEGA,    SALIDA,  CAT_TRASLADO),
+            new MotivoBase(EFECTIVO_SUCURSAL,  ENTRADA, CAT_TRASLADO),   // lo que la bodega recibe de las tiendas (lo registra el sistema al hacer un «Traslado a bodega»)
             new MotivoBase("Retiro de dueño",    SALIDA,  CAT_PERSONAL)
     );
 

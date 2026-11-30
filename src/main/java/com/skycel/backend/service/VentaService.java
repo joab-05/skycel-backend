@@ -264,6 +264,14 @@ public class VentaService {
                             "). Una venta a crédito requiere un cliente registrado.");
         }
 
+        // Entregar mercancía sin cobrarla toda es un crédito personal: solo quien tiene ese permiso (por omisión, administración) lo autoriza.
+        // Las ventas que arman una orden de servicio o una devolución llevan su propio saldo y no pasan por aquí.
+        if (!hayPayjoy && !desdeOrden && montoAbonado.compareTo(total) < 0
+                && (permisoService == null || !permisoService.tiene(com.skycel.backend.domain.enums.Permiso.CREDITO_PERSONAL.name()))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Solo un administrador puede autorizar una venta a crédito. Cobra el total o pídele que la autorice.");
+        }
+
         LocalDate hoyDeLaVenta = fechaOffline != null ? fechaOffline.toLocalDate() : LocalDate.now();
         if (dto.getFechaVencimientoCredito() != null && dto.getFechaVencimientoCredito().isBefore(hoyDeLaVenta)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,

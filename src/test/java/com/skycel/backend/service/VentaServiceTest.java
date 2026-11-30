@@ -93,6 +93,8 @@ class VentaServiceTest {
         lenient().when(descuentoService.calcularDescuento(any(), any(), any(), any())).thenReturn(BigDecimal.ZERO);
         // La tarjeta está habilitada salvo que una prueba diga lo contrario (por omisión el negocio no la acepta).
         lenient().when(configuracionNegocioService.aceptaTarjeta()).thenReturn(true);
+        // Quien cobra puede autorizar un crédito personal salvo que una prueba diga lo contrario.
+        lenient().when(permisoService.tiene("CREDITO_PERSONAL")).thenReturn(true);
         // Sin promoción de equipo salvo que una prueba diga lo contrario.
         lenient().when(promocionEquipoService.calcularConPrevios(any(), any())).thenAnswer(inv ->
                 java.util.Collections.nCopies(((List<?>) inv.getArgument(0)).size(), PromocionEquipoService.Beneficio.NINGUNO));
@@ -371,6 +373,49 @@ class VentaServiceTest {
 
             // El saldo (15 - 5 = 10) queda como cuenta por cobrar, con el plazo por defecto (null).
             verify(cuentaPorCobrarService).crearDesdeVenta(any(Venta.class), eq(new BigDecimal("10")), isNull());
+        }
+
+        @Test
+        @DisplayName("un crédito personal (abonar menos del total) sin el permiso CREDITO_PERSONAL: 403 y no se guarda nada")
+        void creditoSinPermiso_lanza403() {
+            ProductoMaster master = masterAccesorio();
+            when(productoMasterRepository.findById(2)).thenReturn(Optional.of(master));
+            when(productoRepository.findByProductoMaster_IdprodmasterAndTienda_CodtiAndActivoTrue(2, CODTI))
+                    .thenReturn(List.of(productoAccesorio(master, BigDecimal.TEN)));
+            when(clienteRepository.findById(7)).thenReturn(Optional.of(Cliente.builder().idcliente(7).nombreCompleto("Tío Beto").build()));
+            when(permisoService.tiene("CREDITO_PERSONAL")).thenReturn(false);
+
+            VentaRequestDto request = ventaBase(List.of(lineaAccesorio((short) 1)));
+            request.setIdcliente(7);
+            request.setMontoAbonado(BigDecimal.ZERO);
+
+            assertThatThrownBy(() -> ventaService.crear(request, ID_VENDEDOR))
+                    .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+            verify(ventaRepository, never()).save(any());
+            verify(cuentaPorCobrarService, never()).crearDesdeVenta(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("un crédito personal con permiso y sin abono: no entra nada a la caja y todo queda como cuenta por cobrar")
+        void creditoSinAbono_todoALaCuenta() {
+            ProductoMaster master = masterAccesorio();
+            when(productoMasterRepository.findById(2)).thenReturn(Optional.of(master));
+            when(productoRepository.findByProductoMaster_IdprodmasterAndTienda_CodtiAndActivoTrue(2, CODTI))
+                    .thenReturn(List.of(productoAccesorio(master, BigDecimal.TEN)));
+            when(clienteRepository.findById(7)).thenReturn(Optional.of(Cliente.builder().idcliente(7).nombreCompleto("Tío Beto").build()));
+
+            VentaRequestDto request = ventaBase(List.of(lineaAccesorio((short) 2)));
+            request.setIdcliente(7);
+            request.setMontoAbonado(BigDecimal.ZERO);
+
+            VentaResponseDto response = ventaService.crear(request, ID_VENDEDOR);
+
+            assertThat(response.getMontoAbonado()).isEqualByComparingTo("0");
+            verify(cuentaPorCobrarService).crearDesdeVenta(any(Venta.class), eq(new BigDecimal("30")), isNull());
+            // la caja recibe la venta con abono $0: MovimientoCajaService no registra entradas de monto cero
+            ArgumentCaptor<Venta> cap = ArgumentCaptor.forClass(Venta.class);
+            verify(movimientoCajaService).registrarVentaEfectivo(cap.capture(), any());
+            assertThat(cap.getValue().getMontoAbonado()).isEqualByComparingTo("0");
         }
 
         @Test

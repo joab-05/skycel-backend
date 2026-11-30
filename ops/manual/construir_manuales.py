@@ -154,7 +154,7 @@ La caja de tu tienda debe estar **abierta**. Si está cerrada, el sistema te pid
 1. Pulsa **F2** y escribe parte del nombre o el código del artículo (o pasa el lector de códigos). También puedes elegir una categoría: **Todos, Equipos, Accesorios o Servicios**; con las flechas **←** y **→** del teclado cambias de categoría.
 2. Pulsa **Enter** o haz clic en el producto: se agrega al carrito. Con el lector de códigos se agrega solo.
 3. Cuando el carrito esté listo pulsa **Cobrar** (o **F9**): se abre la **ventana de cobro** con el total a cobrar.
-4. Elige la **forma de pago**: Efectivo, Transferencia o Mixto (el cliente paga una parte de cada forma: escribe cuánto va en cada una y solo deja cobrar cuando cuadra con el total). La tarjeta aparece solo si el administrador la habilita.
+4. Elige la **forma de pago**: Efectivo, Transferencia o Mixto (el cliente paga una parte de cada forma: escribe cuánto va en cada una y solo deja cobrar cuando cuadra con el total). La tarjeta aparece solo si el administrador la habilita. A quien tiene el permiso de **crédito personal** (por omisión, administración) también le aparece **A crédito**, para entregar mercancía a un conocido o familiar sin cobrarla toda (ver «Crédito personal» más abajo).
 5. En efectivo el cursor ya está en **Monto recibido**: escribe lo que recibes (o pulsa **Exacto** si paga justo). El sistema muestra el **cambio**: en verde si alcanza, en rojo si falta dinero. Pulsa **Enter** (o **Confirmar cobro**) y entrega el ticket. Si das doble clic por error, el sistema cobra **una sola vez**.
 
 @@IMG pos.png | El punto de venta: el catálogo a la izquierda; el carrito, el cliente y el botón de cobrar a la derecha.@@
@@ -217,6 +217,10 @@ Encargados y administradores también pueden **cancelar** una venta: se regresan
 - **«El IMEI no está disponible»**: el equipo ya se vendió, está en otra tienda o en traspaso, o está mal escrito. Búscalo en **Equipos**.
 
 > En la **web** el punto de venta es más sencillo y necesita conexión. Para pagos mixtos, PayJoy o cambios, usa JSystem en la tienda.
+
+### Crédito personal
+Solo con el permiso *Dar mercancía a crédito a conocidos o familiares* (**Permisos**, grupo Ventas; por omisión, administración). Antes de cobrar marca **Registrar cliente** y busca o registra a la persona: **un crédito siempre es a un cliente registrado**. Al elegir **A crédito** en la ventana de cobro escribes el **abono de hoy** (puede ser $0), con qué se paga (efectivo o transferencia) y la **fecha límite** (30 días por omisión). Se entrega la mercancía, solo el abono entra a la caja (si es en efectivo) y **el saldo queda como cuenta por cobrar** del cliente, donde se cobra después con **Abonar**. El ticket dice lo pagado hoy y el saldo a crédito. Necesita conexión con el servidor y no se combina con un equipo a crédito PayJoy. Cualquier otra venta que se intente dejar a medias de pagar sin ese permiso la rechaza el servidor.
+
 """
 
 POS_WEB = """## Punto de Venta
@@ -356,7 +360,7 @@ Para comprobar que todo lo vendido y todo el efectivo quedó bien registrado, ab
 La **bodega** también tiene su caja: ahí llega el **efectivo de las ventas de las tiendas**.
 1. Un administrador entra a **Caja**, elige la **bodega** en el selector de sucursal y pulsa **Nueva caja**.
 2. Cada día se **abre** con su fondo, como cualquier caja.
-3. Cuando una tienda entrega su efectivo, la tienda registra una **salida** con el motivo **Traslado a bodega** y la bodega una **entrada** con el motivo **Efectivo de sucursal**. En la nota escribe de qué tienda y de qué día es.
+3. Cuando una tienda entrega su efectivo, la tienda registra **una sola salida** con el motivo **Traslado a bodega**. El sistema registra **solo** la entrada correspondiente, con el motivo **Efectivo de sucursal**, en la caja de **Administración** (la sucursal cuyo nombre lleva «Administración») o, si no hay, en la de la bodega; la entrada dice de qué tienda viene y queda ligada a la salida. **«Efectivo de sucursal» ya no se captura a mano.** Si se corrige o se quita el traslado de un corte cerrado, la entrada se ajusta o se quita sola. Si no existe una caja de Administración o de bodega (o hay varias sin una principal), el traslado se guarda igual y los administradores reciben un aviso para crearla. En la nota escribe de qué día es.
 4. Al final del día se **cierra** con su corte.
 """
 CAJA_JS = CAJA.format(

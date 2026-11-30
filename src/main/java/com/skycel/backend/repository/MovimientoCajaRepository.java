@@ -20,6 +20,9 @@ public interface MovimientoCajaRepository extends JpaRepository<MovimientoCaja, 
 
     Optional<MovimientoCaja> findFirstByClaveOffline(String claveOffline);
 
+    /** El movimiento ligado a otro (por ejemplo, la entrada que el sistema registra en la bodega por un traslado). */
+    Optional<MovimientoCaja> findFirstByIdmovRefAndMotivo_Nombre(Integer idmovRef, String nombreMotivo);
+
     /** Movimientos de una caja desde una fecha/hora en adelante (turno actual), en orden cronológico */
     List<MovimientoCaja> findByCaja_IdCajaAndFechaMovGreaterThanEqualOrderByFechaMovAsc(Integer idCaja, LocalDateTime desde);
 

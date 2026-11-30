@@ -26,6 +26,7 @@ public enum Permiso {
     VENTA_HISTORIAL("Ver el historial de ventas de la tienda y de un cliente", "Ventas", Set.of(ADMIN, ENCARGADO_TIENDA)),
     DEVOLUCION_SOLICITAR("Pedir y consultar devoluciones", "Ventas", Set.of(ADMIN, ENCARGADO_TIENDA, VENDEDOR)),
     DEVOLUCION_APROBAR("Aprobar o rechazar devoluciones", "Ventas", Set.of(ADMIN, ENCARGADO_TIENDA)),
+    CREDITO_PERSONAL("Dar mercancía a crédito a conocidos o familiares (crédito personal, queda como cuenta por cobrar)", "Ventas", Set.of(ADMIN)),
 
     // ── Caja ──────────────────────────────────────────────────────────────────
     CAJA_OPERAR("Abrir y cerrar la caja y ver los cortes", "Caja", Set.of(ADMIN, ENCARGADO_TIENDA, VENDEDOR)),

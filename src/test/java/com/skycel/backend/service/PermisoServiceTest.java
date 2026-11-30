@@ -205,7 +205,8 @@ class PermisoServiceTest {
     @DisplayName("todo permiso del catálogo protege algo (salvo los que usan solo el servidor interno o JSystem)")
     void permisosDelCatalogoSeUsan() throws IOException {
         Set<String> usados = codigosUsadosEnControladores();
-        Set<String> sinEndpoint = Set.of("COSTOS_VER", "CONFIG_EQUIPO");   // COSTOS_VER lo consulta ProductoController; CONFIG_EQUIPO, JSystem
+        // COSTOS_VER lo consulta ProductoController; CONFIG_EQUIPO, JSystem; CREDITO_PERSONAL lo consulta VentaService al cobrar a crédito
+        Set<String> sinEndpoint = Set.of("COSTOS_VER", "CONFIG_EQUIPO", "CREDITO_PERSONAL");
         List<String> huerfanos = Arrays.stream(Permiso.values()).map(Permiso::name)
                 .filter(c -> !usados.contains(c) && !sinEndpoint.contains(c)).collect(Collectors.toList());
         assertThat(huerfanos).as("permisos que ningún endpoint usa").isEmpty();

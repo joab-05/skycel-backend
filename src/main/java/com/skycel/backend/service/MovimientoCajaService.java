@@ -38,6 +38,8 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static com.skycel.backend.service.MotivoCajaService.ABONO_CUENTA;
+import static com.skycel.backend.service.MotivoCajaService.EFECTIVO_SUCURSAL;
+import static com.skycel.backend.service.MotivoCajaService.TRASLADO_BODEGA;
 import static com.skycel.backend.service.MotivoCajaService.ANTICIPO_SERVICIO;
 import static com.skycel.backend.service.MotivoCajaService.CANCELACION_VENTA;
 import static com.skycel.backend.service.MotivoCajaService.DEVOLUCION_ANTICIPO;
@@ -66,6 +68,7 @@ public class MovimientoCajaService {
     private final UsuarioRepository        usuarioRepository;
     private final SesionActual             sesionActual;
     private final SesionCajaRepository     sesionCajaRepository;
+    private final NotificacionService      notificacionService;
 
     /** Para vender o mover efectivo la caja debe estar abierta (turno iniciado con su fondo). */
     public void exigirCajaAbierta(Caja caja) {
@@ -154,6 +157,7 @@ public class MovimientoCajaService {
             guardado.setClaveOffline(dto.getClaveOffline().trim());
             guardado = movimientoCajaRepository.save(guardado);
         }
+        sincronizarTraslado(guardado);
         return toDto(guardado);
     }
 
@@ -176,7 +180,9 @@ public class MovimientoCajaService {
     @Transactional
     public MovimientoCaja agregarACorteCerrado(Caja caja, Usuario admin, CatMotivo motivo, BigDecimal monto, String observaciones,
                                                java.time.LocalDateTime fecha) {
-        return guardar(caja, admin, admin, motivo, monto, observaciones, null, fecha);
+        MovimientoCaja agregado = guardar(caja, admin, admin, motivo, monto, observaciones, null, fecha);
+        sincronizarTraslado(agregado);
+        return agregado;
     }
 
     /** Cambia el motivo, el monto o la nota de un movimiento (la fecha no cambia). */
@@ -186,12 +192,74 @@ public class MovimientoCajaService {
         m.setTipo(motivo.getTipoMov());
         m.setMonto(monto);
         m.setObservaciones(observaciones);
-        return movimientoCajaRepository.save(m);
+        MovimientoCaja guardado = movimientoCajaRepository.save(m);
+        sincronizarTraslado(guardado);
+        return guardado;
     }
 
     @Transactional
     public void quitarMovimiento(MovimientoCaja m) {
+        movimientoCajaRepository.findFirstByIdmovRefAndMotivo_Nombre(m.getIdmovimiento(), EFECTIVO_SUCURSAL)
+                .ifPresent(movimientoCajaRepository::delete);   // la entrada de la bodega no sobrevive a la salida que la originó
         movimientoCajaRepository.delete(m);
+    }
+
+    // ── Traslado a bodega: sale de la sucursal y entra solo a la caja de la bodega ──
+
+    /**
+     * Deja la entrada «Efectivo de sucursal» de la bodega al día con un movimiento: si es un «Traslado a bodega» la crea (o ajusta su
+     * monto); si ya no lo es (se corrigió su motivo) quita la entrada que había. Es idempotente.
+     */
+    private void sincronizarTraslado(MovimientoCaja m) {
+        Optional<MovimientoCaja> espejo = movimientoCajaRepository.findFirstByIdmovRefAndMotivo_Nombre(m.getIdmovimiento(), EFECTIVO_SUCURSAL);
+        if (!TRASLADO_BODEGA.equals(m.getMotivo().getNombre())) {
+            espejo.ifPresent(movimientoCajaRepository::delete);
+            return;
+        }
+        if (espejo.isPresent()) {
+            MovimientoCaja e = espejo.get();
+            e.setMonto(m.getMonto());
+            e.setObservaciones(textoDelTraslado(m));
+            movimientoCajaRepository.save(e);
+            return;
+        }
+        Optional<Caja> destino = cajaReceptoraDeTraslados();
+        if (destino.isEmpty()) {
+            notificacionService.notificarAdministradores("TRASLADO_SIN_CAJA",
+                    "Traslado a bodega de $" + m.getMonto().stripTrailingZeros().toPlainString() + " desde " + m.getCaja().getTienda().getNombre()
+                            + ": no hay una caja de bodega o Administración donde registrar la entrada. Créala en Caja o regístrala a mano.", "#/caja");
+            return;
+        }
+        if (destino.get().getIdCaja().equals(m.getCaja().getIdCaja())) return;   // ya está en la caja de la bodega: no se duplica
+        guardar(destino.get(), m.getUsuarioEncargado(), null, motivoSistema(EFECTIVO_SUCURSAL), m.getMonto(), textoDelTraslado(m),
+                m.getIdmovimiento(), m.getFechaMov());
+    }
+
+    private static String textoDelTraslado(MovimientoCaja m) {
+        String nota = m.getObservaciones() != null && !m.getObservaciones().isBlank() ? " · " + m.getObservaciones().trim() : "";
+        String texto = "Traslado desde " + m.getCaja().getTienda().getNombre() + " (" + m.getCaja().getNombreCaja() + ", movimiento #" + m.getIdmovimiento() + ")" + nota;
+        return texto.length() <= 250 ? texto : texto.substring(0, 247) + "...";
+    }
+
+    /**
+     * La caja que recibe el efectivo de las sucursales: la de Administración (la sucursal cuyo nombre lleva «admin») y, si no hay, la
+     * de la bodega. En cada grupo vale la única caja o, si hay varias, la única marcada como principal.
+     */
+    Optional<Caja> cajaReceptoraDeTraslados() {
+        List<Caja> todas = cajaRepository.findAll();
+        Optional<Caja> admin = unicaOPrincipal(todas.stream().filter(c -> c.getTienda() != null && sinAcentos(c.getTienda().getNombre()).contains("admin")).toList());
+        if (admin.isPresent()) return admin;
+        return unicaOPrincipal(todas.stream().filter(c -> c.getTienda() != null && Boolean.TRUE.equals(c.getTienda().getEsAlmacen())).toList());
+    }
+
+    private static Optional<Caja> unicaOPrincipal(List<Caja> cajas) {
+        if (cajas.size() == 1) return Optional.of(cajas.get(0));
+        List<Caja> principales = cajas.stream().filter(c -> Boolean.TRUE.equals(c.getEsCajaPrincipal())).toList();
+        return principales.size() == 1 ? Optional.of(principales.get(0)) : Optional.empty();
+    }
+
+    private static String sinAcentos(String s) {
+        return s == null ? "" : java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(java.util.Locale.ROOT);
     }
 
     // ── Movimientos automáticos (los llama VentaService en la misma transacción) ──

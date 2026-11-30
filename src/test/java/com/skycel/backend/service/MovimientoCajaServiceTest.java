@@ -41,6 +41,7 @@ class MovimientoCajaServiceTest {
     @Mock private UsuarioRepository        usuarioRepository;
     @Mock private com.skycel.backend.security.SesionActual sesionActual;
     @Mock private com.skycel.backend.repository.SesionCajaRepository sesionCajaRepository;
+    @Mock private NotificacionService notificacionService;
 
     @InjectMocks
     private MovimientoCajaService service;
@@ -88,6 +89,115 @@ class MovimientoCajaServiceTest {
 
     private void motivo(CatMotivo m) {
         lenient().when(catMotivoRepository.findById(m.getIdmotivo())).thenReturn(Optional.of(m));
+    }
+
+    // ── Traslado a bodega: sale de la sucursal y entra solo a la caja de Administración ──
+
+    private CatMotivo traslado, efectivoSucursal;
+    private Caja cajaAdmin;
+
+    private void conTraslados() {
+        traslado = CatMotivo.builder().idmotivo(20).nombre("Traslado a bodega").tipoMov((byte) 2).catSat((byte) 4).activo(true).build();
+        efectivoSucursal = CatMotivo.builder().idmotivo(21).nombre("Efectivo de sucursal").tipoMov((byte) 1).catSat((byte) 4).activo(true).build();
+        Tienda admTienda = Tienda.builder().codti(9).nombre("Administración").esAlmacen(false).build();
+        cajaAdmin = Caja.builder().idCaja(90).nombreCaja("Caja Admin").tienda(admTienda).esCajaPrincipal(true).build();
+        motivo(traslado);
+        lenient().when(catMotivoRepository.findByNombre("Efectivo de sucursal")).thenReturn(Optional.of(efectivoSucursal));
+        lenient().when(cajaRepository.findAll()).thenReturn(List.of(caja, cajaAdmin));
+        // el id del movimiento lo pone la base: aquí, al guardar
+        lenient().when(movimientoCajaRepository.save(any(MovimientoCaja.class))).thenAnswer(i -> {
+            MovimientoCaja m = i.getArgument(0);
+            if (m.getIdmovimiento() == null) m.setIdmovimiento(m.getMotivo().getIdmotivo() == 20 ? 700 : 701);
+            return m;
+        });
+    }
+
+    @Test
+    @DisplayName("un traslado a bodega registra solo la entrada «Efectivo de sucursal» en la caja de Administración, ligada a la salida")
+    void trasladoEntraALaCajaDeAdministracion() {
+        conTraslados();
+
+        service.registrarManual(ID_CAJA, req(20, "300.00"), "abigail");
+
+        ArgumentCaptor<MovimientoCaja> cap = ArgumentCaptor.forClass(MovimientoCaja.class);
+        verify(movimientoCajaRepository, times(2)).save(cap.capture());
+        MovimientoCaja salida = cap.getAllValues().get(0), entrada = cap.getAllValues().get(1);
+        assertThat(salida.getCaja()).isSameAs(caja);
+        assertThat(salida.getTipo()).isEqualTo((byte) 2);
+        assertThat(entrada.getCaja()).isSameAs(cajaAdmin);
+        assertThat(entrada.getTipo()).isEqualTo((byte) 1);
+        assertThat(entrada.getMotivo().getNombre()).isEqualTo("Efectivo de sucursal");
+        assertThat(entrada.getMonto()).isEqualByComparingTo("300.00");
+        assertThat(entrada.getIdmovRef()).isEqualTo(700);
+        assertThat(entrada.getObservaciones()).contains("Zocalo").contains("movimiento #700").contains("detalle");
+    }
+
+    @Test
+    @DisplayName("sin caja de Administración ni de bodega: el traslado se registra igual y se avisa a los administradores")
+    void trasladoSinCajaDestino() {
+        conTraslados();
+        when(cajaRepository.findAll()).thenReturn(List.of(caja));
+
+        service.registrarManual(ID_CAJA, req(20, "300.00"), "abigail");
+
+        verify(movimientoCajaRepository, times(1)).save(any(MovimientoCaja.class));
+        verify(notificacionService).notificarAdministradores(eq("TRASLADO_SIN_CAJA"), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("un gasto cualquiera no genera ninguna entrada en la bodega")
+    void gastoNoEspeja() {
+        conTraslados();
+        motivo(gasto);
+
+        service.registrarManual(ID_CAJA, req(5, "50.00"), "abigail");
+
+        verify(movimientoCajaRepository, times(1)).save(any(MovimientoCaja.class));
+        verifyNoInteractions(notificacionService);
+    }
+
+    @Test
+    @DisplayName("«Efectivo de sucursal» ya no se captura a mano: lo registra el sistema")
+    void efectivoDeSucursalNoEsManual() {
+        conTraslados();
+        motivo(efectivoSucursal);
+
+        assertThatThrownBy(() -> service.registrarManual(ID_CAJA, req(21, "100.00"), "abigail"))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
+    @DisplayName("corregir el monto de un traslado cerrado ajusta la entrada de la bodega; quitarlo la quita")
+    void correccionesSiguenAlTraslado() {
+        conTraslados();
+        MovimientoCaja salida = MovimientoCaja.builder().idmovimiento(700).caja(caja).motivo(traslado).tipo((byte) 2)
+                .monto(new BigDecimal("300.00")).usuarioEncargado(encargado).build();
+        MovimientoCaja entrada = MovimientoCaja.builder().idmovimiento(701).caja(cajaAdmin).motivo(efectivoSucursal).tipo((byte) 1)
+                .monto(new BigDecimal("300.00")).idmovRef(700).build();
+        when(movimientoCajaRepository.findFirstByIdmovRefAndMotivo_Nombre(700, "Efectivo de sucursal")).thenReturn(Optional.of(entrada));
+
+        service.cambiarMovimiento(salida, traslado, new BigDecimal("250.00"), "ajuste");
+        assertThat(entrada.getMonto()).isEqualByComparingTo("250.00");
+
+        service.quitarMovimiento(salida);
+        verify(movimientoCajaRepository).delete(entrada);
+        verify(movimientoCajaRepository).delete(salida);
+    }
+
+    @Test
+    @DisplayName("la caja receptora: la de la sucursal «Administración»; si no hay, la única de la bodega; varias sin principal, ninguna")
+    void cajaReceptora() {
+        conTraslados();
+        assertThat(service.cajaReceptoraDeTraslados()).containsSame(cajaAdmin);
+
+        Tienda bodega = Tienda.builder().codti(1).nombre("Almacén Central").esAlmacen(true).build();
+        Caja cajaBodega = Caja.builder().idCaja(50).nombreCaja("Caja Bodega").tienda(bodega).build();
+        when(cajaRepository.findAll()).thenReturn(List.of(caja, cajaBodega));
+        assertThat(service.cajaReceptoraDeTraslados()).containsSame(cajaBodega);
+
+        Caja otraBodega = Caja.builder().idCaja(51).nombreCaja("Otra").tienda(bodega).build();
+        when(cajaRepository.findAll()).thenReturn(List.of(caja, cajaBodega, otraBodega));
+        assertThat(service.cajaReceptoraDeTraslados()).isEmpty();
     }
 
     @Test
