@@ -455,7 +455,7 @@ Las piezas para reparar equipos (pantallas, baterías, tapas…) son de un tipo 
 4. En los **accesorios** puedes dejar marcada la casilla **Imprimir las etiquetas con el código al registrar**: al guardar sale una etiqueta por cada pieza.
 
 ### Imprimir etiquetas
-Cualquier empleado puede imprimir las etiquetas de un **accesorio**: en la columna **Acciones** pulsa la **impresora**, escribe cuántas etiquetas (por omisión, la existencia) y pulsa **Imprimir**. La etiqueta lleva el nombre, el **código de barras**, el código y el precio. La impresora y el tamaño del papel se configuran en **Configuración › Etiquetas** (ver «Configuración»).
+Cualquier empleado puede imprimir las etiquetas de un **accesorio**: en la columna **Acciones** pulsa la **impresora**, escribe cuántas etiquetas (por omisión, la existencia) y pulsa **Imprimir**. La etiqueta lleva el nombre, el **código de barras**, el código (en negritas y grande, para encontrar el artículo de un vistazo) y el precio. En una etiqueta baja, como una de 30 × 14 mm, el nombre se omite para dejarle lugar al código y, si el código es largo, también el precio. La impresora y el tamaño del papel se configuran en **Configuración › Etiquetas** (ver «Configuración»).
 
 ### Secciones del local
 Las **secciones** son los lugares donde se acomoda la mercancía (vitrina, mostrador, bodega…). Con ellas se hace el inventario físico. El administrador las crea, renombra, vacía hacia otra y elimina en **Inventario › Catálogos › Secciones**. A cada artículo se le asigna su sección al **editarlo** (en **Inventario** para accesorios, en **Equipos** para equipos).
@@ -1526,7 +1526,7 @@ Los datos de **esta computadora** (servidor, sucursal, impresoras) y del negocio
 @@IMG config-etiquetas.png | Configuración › Etiquetas.@@
 @@L - **①** **Impresora de etiquetas.**
 @@L - **②** **Tipo de papel:** rollo continuo o etiqueta de tamaño fijo.
-@@L - **③** **Lo que lleva la etiqueta:** nombre, código y precio.
+@@L - **③** **Lo que lleva la etiqueta:** nombre, código y precio. El código sale grande y en negritas; en etiquetas bajas el nombre (y, con un código largo, el precio) se omite para dejarle lugar.
 @@L - **④** **Vista previa** ampliada de la etiqueta.
 @@L - **⑤** **Imprimir etiquetas:** escribe el código, el nombre, el precio y la cantidad.
 @@L - **⑥** **Calibración de la impresión,** si la etiqueta sale corrida o cortada.
