@@ -91,7 +91,8 @@ public class EquipoService {
         exigirOperaTienda(usuario, tienda.getCodti());
 
         // Registrar un artículo nuevo (categoría + nombre) es de quien puede editar el catálogo; sumar unidades a uno existente, de quien ajusta existencias
-        if (dto.getIdProductoMaster() == null && !permisoService.tiene(usuario.getRol(), Permiso.INVENTARIO_EDITAR.name())) {
+        if (dto.getIdProductoMaster() == null && !permisoService.tiene(usuario.getRol(), Permiso.INVENTARIO_EDITAR.name())
+                && !PermisoService.extraDeEncargado(usuario, Permiso.INVENTARIO_EDITAR.name())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo quien puede editar artículos registra un artículo nuevo.");
         }
         ProductoRequestDTO articulo = new ProductoRequestDTO();
@@ -460,7 +461,7 @@ public class EquipoService {
     }
 
     private boolean verCostos(Usuario usuario) {
-        return permisoService.tiene(usuario.getRol(), Permiso.COSTOS_VER.name());
+        return permisoService.tiene(usuario.getRol(), Permiso.COSTOS_VER.name()) || PermisoService.extraDeEncargado(usuario, Permiso.COSTOS_VER.name());
     }
 
     private Usuario usuario(String username) {

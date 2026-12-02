@@ -18,6 +18,9 @@ public interface ProductoMasterRepository extends JpaRepository<ProductoMaster, 
             java.util.Collection<com.skycel.backend.domain.enums.TipoProducto> tipos, Integer minimo);
 
     Optional<ProductoMaster> findByNombreBaseIgnoreCaseAndActivoTrue(String nombreBase);
+
+    /** Activo o no: para no volver a crear lo que alguien dio de baja. */
+    boolean existsByNombreBaseIgnoreCase(String nombreBase);
     
     List<ProductoMaster> findByCategoria_IdcatAndActivoTrue(Short idcat);
 

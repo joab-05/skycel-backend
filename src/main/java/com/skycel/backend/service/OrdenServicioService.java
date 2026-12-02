@@ -102,8 +102,8 @@ public class OrdenServicioService {
     @Transactional
     public OrdenServicioResponseDto crear(OrdenServicioRequestDto dto, String username) {
         Usuario usuario = usuarioPorUsername(username);
-        if (usuario.getRol() == Rol.TECNICO) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Un técnico no recibe equipos: lo hace el personal de la tienda.");
+        if (usuario.getRol() == Rol.TECNICO && !esDelTaller(usuario)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Un técnico solo recibe equipos en el taller: en las tiendas lo hace su personal.");
         }
         String clave = dto.getClaveOffline() != null && !dto.getClaveOffline().isBlank() ? dto.getClaveOffline().trim() : null;
         if (clave != null) {
@@ -255,7 +255,15 @@ public class OrdenServicioService {
         Usuario usuario = usuarioPorUsername(username);
         List<OrdenServicio> lista;
         if (esSuperior(usuario) || esTecnicoEncargado(usuario)) lista = ordenRepository.abiertasDeTodas();
-        else if (usuario.getRol() == Rol.TECNICO) lista = ordenRepository.abiertasPorTomarODelTecnico(usuario.getIdusuario());
+        else if (usuario.getRol() == Rol.TECNICO) {
+            lista = new ArrayList<>(ordenRepository.abiertasPorTomarODelTecnico(usuario.getIdusuario()));
+            if (esDelTaller(usuario)) {
+                java.util.Set<Integer> ya = lista.stream().map(OrdenServicio::getIdorden).collect(Collectors.toSet());
+                ordenRepository.buscar(usuario.getTienda().getCodti(), null, null).stream()
+                        .filter(o -> o.getEstado() != null && o.getEstado() <= LISTA && !ya.contains(o.getIdorden()))
+                        .forEach(lista::add);
+            }
+        }
         else throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo un administrador o un técnico consulta el taller.");
         return lista.stream().map(this::resumen).collect(Collectors.toList());
     }
@@ -312,6 +320,11 @@ public class OrdenServicioService {
         exigirEstado(orden, "agregar renglones", RECIBIDA, EN_REPARACION);
         Tienda deDonde = tiendaDeInventario(orden, usuario);
         short cantidad = dto.getCantidad() != null ? dto.getCantidad() : 1;
+        exigirCantidadRazonable(cantidad);
+        if (dto.getCosto() == null || dto.getCosto().signum() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Una pieza comprada lleva lo que costó. Si no compraste nada (revisión, liberación, limpieza...), es un servicio: elígelo en la lista de «Producto».");
+        }
         String descripcion = dto.getDescripcion().trim().replaceAll("\\s+", " ");
         String nombrePieza = descripcion + " (" + orden.getFolio() + ")";
         boolean yaAgregada = detalleRepository.findByOrden_IdordenOrderByIddetalle(id).stream()
@@ -349,6 +362,38 @@ public class OrdenServicioService {
                 + orden.getFolio() + ": " + descripcion + " ×" + cantidad + " a $" + dto.getCosto() + " c/u"), "#/taller");
         alCambiarElTotal(orden, usuario);
         return toDto(orden);
+    }
+
+    /** Tope por renglón: sirve para atrapar el error de escribir el importe en «Cantidad» (1750 piezas de $1). */
+    static final int CANTIDAD_MAXIMA = 20;
+
+    private static void exigirCantidadRazonable(int cantidad) {
+        if (cantidad > CANTIDAD_MAXIMA) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La cantidad (" + cantidad + ") no parece correcta: el máximo por renglón es "
+                    + CANTIDAD_MAXIMA + ". Si es el precio, escríbelo en «Precio» y deja la cantidad en 1.");
+        }
+    }
+
+    /**
+     * La pieza que se dio de alta para esta orden (su nombre lleva el folio) deja de existir al quitar su renglón: sin existencias y
+     * desactivada, para que no quede en el inventario ni impida volver a agregarla con el dato corregido.
+     */
+    private void retirarPiezaComprada(OrdenServicio orden, OrdenServicioDetalle linea) {
+        ProductoMaster master = linea.getProductoMaster();
+        if (master == null || master.getNombreBase() == null || !master.getNombreBase().endsWith("(" + orden.getFolio() + ")")) return;
+        boolean enOtroRenglon = detalleRepository.findByOrden_IdordenOrderByIddetalle(orden.getIdorden()).stream()
+                .anyMatch(d -> !d.getIddetalle().equals(linea.getIddetalle()) && d.getProductoMaster() != null
+                        && java.util.Objects.equals(d.getProductoMaster().getIdprodmaster(), master.getIdprodmaster()));
+        if (enOtroRenglon || linea.getTiendaStock() == null) return;
+        productoRepository.findByCodproAndTienda_Codti(linea.getCodpro(), linea.getTiendaStock().getCodti()).ifPresent(p -> {
+            p.setStock(BigDecimal.ZERO);
+            p.setActivo(false);
+            productoRepository.save(p);
+        });
+        master.setActivo(false);
+        // Por si la pieza sí se compró y solo no se usó: administración lo ve y puede volver a darla de alta
+        notificacionService.notificarRol(Rol.ADMIN, "AJUSTE_INVENTARIO", recortar250("Se quitó de " + orden.getFolio() + " la pieza comprada «"
+                + master.getNombreBase() + "» y salió del inventario. Si la pieza sí se compró, revisa dónde quedó."), "#/taller");
     }
 
     private static String recortar250(String s) { return s.length() <= 250 ? s : s.substring(0, 250); }
@@ -390,6 +435,7 @@ public class OrdenServicioService {
                 .filter(d -> d.getOrden().getIdorden().equals(id))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "El renglón " + iddetalle + " no existe en la orden " + orden.getFolio() + "."));
         detalleRepository.delete(linea);
+        retirarPiezaComprada(orden, linea);
         registrar(orden, usuario, "Se quitó: " + linea.getProductoMaster().getNombreBase());
         alCambiarElTotal(orden, usuario);
         return toDto(orden);
@@ -648,14 +694,16 @@ public class OrdenServicioService {
         if (lineas.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Agregue al menos un servicio antes de marcar la orden como lista.");
         }
+        java.util.Map<String, Integer> pedidas = new java.util.HashMap<>();
         for (OrdenServicioDetalle l : lineas) {
             if (l.getProductoMaster().getTipo() == TipoProducto.ACCESORIO || l.getProductoMaster().getTipo() == TipoProducto.REFACCION) {
                 Tienda deDonde = l.getTiendaStock() != null ? l.getTiendaStock() : orden.getTienda();
                 BigDecimal hay = productoRepository.findByCodproAndTienda_Codti(l.getCodpro(), deDonde.getCodti())
                         .map(p -> p.getStock() != null ? p.getStock() : BigDecimal.ZERO).orElse(BigDecimal.ZERO);
-                if (hay.compareTo(BigDecimal.valueOf(l.getCantidad())) < 0) {
+                int necesarias = pedidas.merge(deDonde.getCodti() + "|" + l.getCodpro(), (int) l.getCantidad(), Integer::sum);
+                if (hay.compareTo(BigDecimal.valueOf(necesarias)) < 0) {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Falta stock de la refacción '"
-                            + l.getProductoMaster().getNombreBase() + "' en " + deDonde.getNombre() + ": se necesitan " + l.getCantidad() + " y hay " + hay + ".");
+                            + l.getProductoMaster().getNombreBase() + "' en " + deDonde.getNombre() + ": se necesitan " + necesarias + " y hay " + hay + ".");
                 }
             }
         }
@@ -1202,6 +1250,7 @@ public class OrdenServicioService {
                     "Un equipo no se agrega a una orden de servicio: solo servicios y refacciones (accesorios).");
         }
         short cantidad = l.getCantidad() != null ? l.getCantidad() : 1;
+        exigirCantidadRazonable(cantidad);
 
         boolean regalo = Boolean.TRUE.equals(l.getEsRegalo());
         BigDecimal precio;
@@ -1372,7 +1421,14 @@ public class OrdenServicioService {
 
     // Un vendedor no tiene tienda fija (rota día a día); un encargado sí, solo la suya.
     private boolean puedeGestionarTienda(Usuario u, Integer codti) {
-        return esSuperior(u) || u.getRol() == Rol.VENDEDOR || (u.getRol() == Rol.ENCARGADO_TIENDA && mismaTienda(u, codti));
+        return esSuperior(u) || u.getRol() == Rol.VENDEDOR || (u.getRol() == Rol.ENCARGADO_TIENDA && mismaTienda(u, codti))
+                // En el taller son los técnicos quienes reciben equipos, cobran anticipos y entregan (con el permiso de recibir)
+                || (u.getRol() == Rol.TECNICO && esDelTaller(u) && mismaTienda(u, codti));
+    }
+
+    /** ¿La sucursal de este usuario es el taller? */
+    private boolean esDelTaller(Usuario u) {
+        return u.getTienda() != null && Boolean.TRUE.equals(u.getTienda().getEsTaller());
     }
 
     /** El técnico encargado del equipo: ve todas las órdenes de su tienda y asigna las reparaciones. */

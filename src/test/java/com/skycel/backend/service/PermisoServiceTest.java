@@ -211,4 +211,23 @@ class PermisoServiceTest {
                 .filter(c -> !usados.contains(c) && !sinEndpoint.contains(c)).collect(Collectors.toList());
         assertThat(huerfanos).as("permisos que ningún endpoint usa").isEmpty();
     }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("el técnico encargado ve costos y registra artículos aunque el rol Técnico no los tenga; los demás técnicos no")
+    void extrasDelTecnicoEncargado() {
+        com.skycel.backend.domain.entity.Usuario jefe = com.skycel.backend.domain.entity.Usuario.builder()
+                .rol(com.skycel.backend.domain.enums.Rol.TECNICO).tecnicoEncargado(true).build();
+        com.skycel.backend.domain.entity.Usuario tecnico = com.skycel.backend.domain.entity.Usuario.builder()
+                .rol(com.skycel.backend.domain.enums.Rol.TECNICO).tecnicoEncargado(false).build();
+
+        org.assertj.core.api.Assertions.assertThat(PermisoService.extraDeEncargado(jefe, "COSTOS_VER")).isTrue();
+        org.assertj.core.api.Assertions.assertThat(PermisoService.extraDeEncargado(jefe, "INVENTARIO_EDITAR")).isTrue();
+        org.assertj.core.api.Assertions.assertThat(PermisoService.extraDeEncargado(jefe, "VENTA_CANCELAR")).isFalse();
+        org.assertj.core.api.Assertions.assertThat(PermisoService.extraDeEncargado(tecnico, "COSTOS_VER")).isFalse();
+        org.assertj.core.api.Assertions.assertThat(new com.skycel.backend.security.UserDetailsImpl(jefe).getAuthorities())
+                .extracting(Object::toString).contains("ROLE_TECNICO", PermisoService.TECNICO_ENCARGADO);
+        org.assertj.core.api.Assertions.assertThat(new com.skycel.backend.security.UserDetailsImpl(tecnico).getAuthorities())
+                .extracting(Object::toString).containsExactly("ROLE_TECNICO");
+    }
+
 }

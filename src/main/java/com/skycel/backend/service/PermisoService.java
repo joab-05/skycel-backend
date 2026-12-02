@@ -31,6 +31,17 @@ public class PermisoService {
     /** Código que se le suma a los permisos de quien puede cambiar los permisos sin ser root (no es un permiso de rol). */
     public static final String PERMISOS_ADMIN = "PERMISOS_ADMIN";
 
+    /** Autoridad que lleva, además de su rol, quien es el técnico encargado del taller. */
+    public static final String TECNICO_ENCARGADO = "TECNICO_ENCARGADO";
+
+    /** Lo que el técnico encargado puede además de lo que tenga el rol Técnico: ver costos y registrar o editar artículos. */
+    public static final Set<String> EXTRAS_TECNICO_ENCARGADO = Set.of(Permiso.COSTOS_VER.name(), Permiso.INVENTARIO_EDITAR.name());
+
+    /** ¿Tiene este permiso solo por ser el técnico encargado? */
+    public static boolean extraDeEncargado(com.skycel.backend.domain.entity.Usuario u, String codigo) {
+        return u != null && u.getRol() == Rol.TECNICO && Boolean.TRUE.equals(u.getTecnicoEncargado()) && EXTRAS_TECNICO_ENCARGADO.contains(codigo);
+    }
+
     private final PermisoRolRepository permisoRolRepository;
 
     /** código del permiso → roles que lo tienen (sin ROOT, que siempre lo tiene). */
@@ -77,6 +88,7 @@ public class PermisoService {
         if (a == null || !a.isAuthenticated()) return false;
         for (GrantedAuthority g : a.getAuthorities()) {
             String nombre = g.getAuthority();
+            if (TECNICO_ENCARGADO.equals(nombre) && EXTRAS_TECNICO_ENCARGADO.contains(codigo)) return true;
             if (nombre == null || !nombre.startsWith(ROLE_)) continue;
             try {
                 if (tiene(Rol.valueOf(nombre.substring(ROLE_.length())), codigo)) return true;
@@ -101,6 +113,7 @@ public class PermisoService {
     /** Los permisos de su rol y, si root se lo dio, el de administrar los permisos. */
     public List<String> deUsuario(com.skycel.backend.domain.entity.Usuario u) {
         List<String> codigos = new ArrayList<>(deRol(u.getRol()));
+        for (String extra : EXTRAS_TECNICO_ENCARGADO) if (extraDeEncargado(u, extra) && !codigos.contains(extra)) codigos.add(extra);
         if (u.getRol() != Rol.ROOT && Boolean.TRUE.equals(u.getAdministraPermisos())) codigos.add(PERMISOS_ADMIN);
         return codigos;
     }

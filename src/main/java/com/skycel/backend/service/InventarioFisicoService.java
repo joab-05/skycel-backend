@@ -657,7 +657,7 @@ public class InventarioFisicoService {
         InventarioAuditoria a = auditoriaDe(idinventario);
         Usuario usuario = usuarioPorUsername(username);
         validarAcceso(usuario, a.getTienda().getCodti());
-        boolean verCostos = permisoService.tiene(usuario.getRol(), Permiso.COSTOS_VER.name());
+        boolean verCostos = permisoService.tiene(usuario.getRol(), Permiso.COSTOS_VER.name()) || PermisoService.extraDeEncargado(usuario, Permiso.COSTOS_VER.name());
         Integer codti = a.getTienda().getCodti();
 
         List<InventarioAuditoriaDetalle> filas = detalleRepository.findByInventarioAuditoria_IdinventarioOrderByIddetalleInvAsc(idinventario);

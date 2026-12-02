@@ -555,6 +555,44 @@ class OrdenServicioServiceTest {
             assertThatThrownBy(() -> service.agregarPiezaComprada(o, dto, "root"))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Ya agregaste");
             verify(productoService, times(1)).crearProducto(any());
+
+            // al quitar el renglón, la pieza dada de alta sale del inventario (sin existencias y desactivada) y se le avisa a administración
+            Producto creada = productos.get(productos.size() - 1);
+            service.eliminarLinea(o, detalles.get(0).getIddetalle(), "root");
+            assertThat(creada.getActivo()).isFalse();
+            assertThat(creada.getStock()).isEqualByComparingTo("0");
+            assertThat(mPieza.getActivo()).isFalse();
+            verify(notificacionService).notificarRol(org.mockito.ArgumentMatchers.eq(Rol.ADMIN), org.mockito.ArgumentMatchers.eq("AJUSTE_INVENTARIO"),
+                    org.mockito.ArgumentMatchers.contains("salió del inventario"), any());
+        }
+
+        @Test
+        @DisplayName("una cantidad exagerada (el importe escrito en «Cantidad») se rechaza en cualquier renglón")
+        void cantidadExagerada() {
+            int o = orden();
+            assertThatThrownBy(() -> service.agregarLinea(o, linea("ACC-000010", 1750, "1", null), "root"))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("no parece correcta");
+            PiezaCompradaRequestDto dto = new PiezaCompradaRequestDto();
+            dto.setDescripcion("Centro de carga");
+            dto.setCantidad((short) 450);
+            dto.setCosto(new BigDecimal("1"));
+            dto.setPrecio(new BigDecimal("1"));
+            assertThatThrownBy(() -> service.agregarPiezaComprada(o, dto, "root"))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("no parece correcta");
+            verify(productoService, org.mockito.Mockito.never()).crearProducto(any());
+        }
+
+        @Test
+        @DisplayName("una «pieza comprada» sin costo se rechaza: eso es un servicio")
+        void piezaSinCosto() {
+            int o = orden();
+            PiezaCompradaRequestDto dto = new PiezaCompradaRequestDto();
+            dto.setDescripcion("Revisión");
+            dto.setCosto(BigDecimal.ZERO);
+            dto.setPrecio(new BigDecimal("350"));
+            assertThatThrownBy(() -> service.agregarPiezaComprada(o, dto, "root"))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("es un servicio");
+            verify(productoService, org.mockito.Mockito.never()).crearProducto(any());
         }
 
         @Test
@@ -673,10 +711,15 @@ class OrdenServicioServiceTest {
             assertThatThrownBy(() -> service.marcarLista(vacia, "juan.perez"))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("al menos un servicio");
 
-            int sinStock = orden(linea("SRV-000001", null, null, null), linea("ACC-000010", 50, null, null));
+            int sinStock = orden(linea("SRV-000001", null, null, null), linea("ACC-000010", 20, null, null));
             service.iniciar(sinStock, "juan.perez");
             assertThatThrownBy(() -> service.marcarLista(sinStock, "juan.perez"))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Falta stock de la refacción 'Mica Hidrogel'");
+
+            int repetida = orden(linea("ACC-000010", 6, null, null), linea("ACC-000010", 6, null, null));
+            service.iniciar(repetida, "juan.perez");
+            assertThatThrownBy(() -> service.marcarLista(repetida, "juan.perez"))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("se necesitan 12");
 
             int ok = orden(linea("SRV-000001", null, null, null), linea("ACC-000010", 2, null, null));
             service.iniciar(ok, "juan.perez");
@@ -835,6 +878,22 @@ class OrdenServicioServiceTest {
     @Nested
     @DisplayName("permisos: personal de la tienda y técnicos")
     class Permisos {
+
+        @Test
+        @DisplayName("en el taller, un técnico recibe el equipo y cobra anticipos; en una tienda que no es el taller, no")
+        void tecnicoEnElTaller() {
+            OrdenServicioRequestDto enTienda = recepcion();
+            enTienda.setCodti(2);
+            assertEstado(HttpStatus.FORBIDDEN, () -> service.crear(enTienda, "juan.perez"));
+
+            zocalo.setEsTaller(true);
+            int o = service.crear(enTienda, "juan.perez").getIdorden();
+            service.registrarAnticipo(o, anticipo("100", 3), "juan.perez");
+            assertThat(anticipos).hasSize(1);
+
+            // el técnico de otra sucursal sigue sin poder cobrar las del taller
+            assertEstado(HttpStatus.FORBIDDEN, () -> service.registrarAnticipo(o, anticipo("100", 3), "ana.lopez"));
+        }
 
         @Test
         @DisplayName("el técnico asignado ve y trabaja su orden; otro técnico no (403)")

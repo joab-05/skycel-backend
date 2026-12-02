@@ -7,8 +7,9 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
+import java.util.List;
 
 @AllArgsConstructor
 public class UserDetailsImpl implements UserDetails {
@@ -18,7 +19,13 @@ public class UserDetailsImpl implements UserDetails {
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return Collections.singletonList(new SimpleGrantedAuthority("ROLE_" + usuario.getRol().name()));
+        List<GrantedAuthority> autoridades = new ArrayList<>();
+        autoridades.add(new SimpleGrantedAuthority("ROLE_" + usuario.getRol().name()));
+        // El técnico encargado tiene permisos de más (ver PermisoService.EXTRAS_TECNICO_ENCARGADO)
+        if (usuario.getRol() == com.skycel.backend.domain.enums.Rol.TECNICO && Boolean.TRUE.equals(usuario.getTecnicoEncargado())) {
+            autoridades.add(new SimpleGrantedAuthority(com.skycel.backend.service.PermisoService.TECNICO_ENCARGADO));
+        }
+        return autoridades;
     }
 
     @Override

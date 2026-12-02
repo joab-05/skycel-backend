@@ -58,7 +58,7 @@ public class MermaService {
             if (u.getTienda() == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tiene una tienda asignada.");
             tienda = u.getTienda().getCodti();   // un encargado solo ve la suya
         }
-        boolean conCostos = permisoService.tiene(u.getRol(), Permiso.COSTOS_VER.name());
+        boolean conCostos = permisoService.tiene(u.getRol(), Permiso.COSTOS_VER.name()) || PermisoService.extraDeEncargado(u, Permiso.COSTOS_VER.name());
         LocalDate fin = hasta != null ? hasta : LocalDate.now();
         LocalDate ini = desde != null ? desde : fin.minusDays(30);
         LocalDateTime ini1 = ini.atStartOfDay(), fin1 = fin.plusDays(1).atStartOfDay().minusNanos(1);
