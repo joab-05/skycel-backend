@@ -55,6 +55,22 @@ class PrecioServiceTest {
     }
 
     @Test
+    @DisplayName("el modelo es el nombre sin el color con el que termina")
+    void elModeloEsElNombreSinElColor() {
+        ProductoMaster m = master(1, "Celular Samsung A56 5G Azul Marino", TipoProducto.CELULAR);
+        com.skycel.backend.domain.entity.Color azul = new com.skycel.backend.domain.entity.Color();
+        azul.setNombre("Azul marino");
+        m.setColor(azul);
+        assertThat(PrecioService.sinColor(m.getNombreBase(), m)).isEqualTo("Celular Samsung A56 5G");
+
+        // el color en medio del nombre no se quita, ni una palabra que solo termina igual
+        assertThat(PrecioService.sinColor("Funda Azul marino Samsung", m)).isEqualTo("Funda Azul marino Samsung");
+        assertThat(PrecioService.sinColor("FundaAzul marino", m)).isEqualTo("FundaAzul marino");
+        m.setColor(null);
+        assertThat(PrecioService.sinColor("Funda Transparente", m)).isEqualTo("Funda Transparente");
+    }
+
+    @Test
     @DisplayName("un accesorio cambia de precio en todas las sucursales y la bodega")
     void cambiaElPrecioDeUnAccesorioEnTodasLasSucursales() {
         ProductoMaster funda = master(1, "Funda Samsung A15", TipoProducto.ACCESORIO);

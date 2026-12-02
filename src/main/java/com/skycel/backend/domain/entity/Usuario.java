@@ -69,4 +69,48 @@ public class Usuario {
     @Version
     @Column(name = "version")
     private Integer version;
+
+    // ── Encargado de turno (ver TurnoEnTienda): no se guarda en la base ────────
+
+    @Transient
+    @lombok.Setter(AccessLevel.NONE)
+    @lombok.Getter(AccessLevel.NONE)
+    private Tienda tiendaDeTurno;
+
+    @PostLoad
+    void aplicarTurno() {
+        com.skycel.backend.security.TurnoEnTienda.aplicar(this);
+    }
+
+    /** Desde ahora (solo en esta petición) actúa como encargado de esa sucursal. */
+    public void entrarDeTurno(Tienda t) {
+        this.tiendaDeTurno = t;
+    }
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public boolean enTurno() {
+        return tiendaDeTurno != null;
+    }
+
+    /** El puesto con el que trabaja ahora: de turno en una tienda es encargado. La base de datos conserva el suyo. */
+    public Rol getRol() {
+        return tiendaDeTurno != null ? Rol.ENCARGADO_TIENDA : rol;
+    }
+
+    /** La sucursal en la que trabaja ahora. */
+    public Tienda getTienda() {
+        return tiendaDeTurno != null ? tiendaDeTurno : tienda;
+    }
+
+    /** El puesto de su ficha (para nómina, descansos y listados). */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public Rol getRolPropio() {
+        return rol;
+    }
+
+    /** La sucursal de su ficha. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public Tienda getTiendaPropia() {
+        return tienda;
+    }
 }

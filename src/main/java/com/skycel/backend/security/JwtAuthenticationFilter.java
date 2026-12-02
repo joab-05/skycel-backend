@@ -24,6 +24,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtUtil jwtUtil;
     private final UserDetailsServiceImpl userDetailsService;
     private final UsuarioSesionRepository usuarioSesionRepository;
+    private final com.skycel.backend.repository.TiendaRepository tiendaRepository;
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -57,11 +58,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             uuid = jwtUtil.extractUuid(jwt);
 
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                UserDetails userDetails = this.userDetailsService.loadUserByUsername(username);
-
                 // Verify that the logical session is still valid in MySQL and token is valid
                 Optional<UsuarioSesion> sesion = usuarioSesionRepository.findByTokenUuidAndFechaSalidaIsNull(uuid);
                 boolean isSessionValid = sesion.isPresent();
+
+                // antes de cargar al usuario: si la sesión es de una computadora de tienda, queda como encargado de turno
+                Integer codtiTurno = isSessionValid ? sesion.get().getCodtiOperacion() : null;
+                if (codtiTurno != null) {
+                    tiendaRepository.findById(codtiTurno).ifPresent(t -> TurnoEnTienda.iniciar(username, t));
+                }
+                UserDetails userDetails = this.userDetailsService.loadUserByUsername(username);
 
                 if (isSessionValid && jwtUtil.validateToken(jwt, userDetails)) {
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
@@ -75,6 +81,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             // Ignored, token either expired or invalid. SecurityContext will remain null.
         }
 
-        filterChain.doFilter(request, response);
+        try {
+            filterChain.doFilter(request, response);
+        } finally {
+            TurnoEnTienda.terminar();
+        }
     }
 }

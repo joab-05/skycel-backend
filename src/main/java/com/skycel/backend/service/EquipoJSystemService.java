@@ -31,11 +31,13 @@ public class EquipoJSystemService {
 
     private final EquipoJSystemRepository repository;
     private final UsuarioRepository usuarioRepository;
+    private final com.skycel.backend.repository.TiendaRepository tiendaRepository;
     @Value("${skycel.jsystem.carpeta:./jsystem}")
     private String carpetaPublicada;
 
     /** Lo que manda cada computadora. */
-    public record Latido(String host, String nombreEquipo, String version, String versionPendiente, String estadoActualizacion, Boolean conError) {}
+    public record Latido(String host, String nombreEquipo, String version, String versionPendiente, String estadoActualizacion, Boolean conError,
+                         Integer codtiEquipo) {}
 
     public enum Situacion { AL_DIA, ESPERA_REINICIO, DESACTUALIZADA, CON_ERROR, SIN_REPORTAR }
 
@@ -56,8 +58,11 @@ public class EquipoJSystemService {
         Usuario u = username == null ? null : usuarioRepository.findByUsername(username).orElse(null);
         if (u != null) {
             e.setUsuario(u.getNombreCompleto() != null ? u.getNombreCompleto() : u.getUsername());
-            e.setCodti(u.getTienda() != null ? u.getTienda().getCodti() : null);
-            e.setNombreTienda(u.getTienda() != null ? u.getTienda().getNombre() : null);
+            // la sucursal configurada en la computadora; las versiones anteriores no la mandan y se muestra la de quien está dentro
+            com.skycel.backend.domain.entity.Tienda donde = l.codtiEquipo() != null
+                    ? tiendaRepository.findById(l.codtiEquipo()).orElse(null) : u.getTienda();
+            e.setCodti(donde != null ? donde.getCodti() : null);
+            e.setNombreTienda(donde != null ? donde.getNombre() : null);
         }
         repository.save(e);
     }

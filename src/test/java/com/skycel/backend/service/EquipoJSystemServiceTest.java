@@ -32,6 +32,7 @@ class EquipoJSystemServiceTest {
 
     @Mock private EquipoJSystemRepository repository;
     @Mock private UsuarioRepository usuarioRepository;
+    @Mock private com.skycel.backend.repository.TiendaRepository tiendaRepository;
     @InjectMocks private EquipoJSystemService service;
 
     private EquipoJSystem equipo(String version, String pendiente, boolean error, LocalDateTime visto) {
@@ -70,7 +71,7 @@ class EquipoJSystemServiceTest {
         when(repository.findByHost("PC-ZOCALO")).thenReturn(Optional.empty());
         when(usuarioRepository.findByUsername("abigail")).thenReturn(Optional.of(abigail));
 
-        service.registrar(new Latido(" PC-ZOCALO ", "Caja Zócalo", "202611031830", null, "Este equipo ya tiene la versión más nueva", false), "abigail");
+        service.registrar(new Latido(" PC-ZOCALO ", "Caja Zócalo", "202611031830", null, "Este equipo ya tiene la versión más nueva", false, null), "abigail");
 
         ArgumentCaptor<EquipoJSystem> c = ArgumentCaptor.forClass(EquipoJSystem.class);
         verify(repository).save(c.capture());
@@ -84,7 +85,7 @@ class EquipoJSystemServiceTest {
     @Test
     @DisplayName("sin nombre de computadora no se guarda nada")
     void sinHostNoGuarda() {
-        service.registrar(new Latido("  ", null, "1", null, null, false), "abigail");
+        service.registrar(new Latido("  ", null, "1", null, null, false, null), "abigail");
         org.mockito.Mockito.verifyNoInteractions(repository);
     }
 

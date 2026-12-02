@@ -36,7 +36,7 @@ Todo lo que se captura (ventas, inventario, caja) se guarda en un **servidor** e
 Los campos de dinero ponen solos el signo **$** y las comas: escribes `1299.5` y se ve **$1,299.50**. Solo aceptan números y **dos decimales**. Los teléfonos son de **10 dígitos** y no dejan escribir más. {formato}
 
 ### Si te cambian de sucursal
-Solo el **encargado** y el **técnico** están ligados a una tienda; los vendedores (apoyos) y los administradores trabajan en la que se necesite, y **la sucursal con la que se trabaja nunca sale de la sucursal de su alta**: la decide el equipo (JSystem) o lo que el apoyo elige al entrar (web). {cambio}
+En las computadoras de las tiendas (JSystem), **la sucursal con la que se trabaja es la de la computadora**, no la del alta del usuario: el encargado o vendedor que inicia sesión ahí es el **encargado de turno** de esa tienda mientras dure su sesión, con los permisos de encargado (abajo de su nombre dice «Encargado de turno»). En la web, un encargado trabaja con su tienda y el apoyo elige la sucursal al entrar. Los técnicos trabajan en el taller. {cambio}
 
 ### Moverse por el programa
 - El **menú de la izquierda** tiene todas las secciones: Ventas, Inventario, Finanzas, Clientes, Taller y Administración.
@@ -475,7 +475,9 @@ En **Finanzas › Precios** el administrador ve **todos los artículos** (acceso
 @@L - **③** **La lista:** precio de venta (un rango si varía entre sucursales), costo y existencias.
 @@L - **④** **Descuento vigente:** lo que se aplicará solo al cobrar.
 
-1. Elige uno o varios artículos (con **Ctrl** o **Shift**).
+Con **Juntar colores** (marcado al entrar) cada renglón es un **modelo**: la columna **Color** dice qué colores tiene y la existencia es la suma de todos. Al cambiar el precio o poner un descuento, llega a **todos sus colores**; para tocar un solo color, quita la marca. Si los colores tenían precios distintos y pones un precio nuevo, el sistema te avisa antes de igualarlos. Las existencias y los códigos de las etiquetas siguen siendo por color.
+
+1. Elige uno o varios renglones (con **Ctrl** o **Shift**).
 2. **Cambiar precio**: escribe un precio nuevo para todos, o sube o baja un **porcentaje** o una **cantidad en pesos**; puedes **redondear** (al peso, a $5 o a $10). Antes de aplicar ves cómo queda cada artículo y el sistema avisa si alguno quedaría **por debajo de su costo**.
 3. El precio llega a **todas las sucursales y a la bodega** (las existencias y los equipos disponibles). Las ventas ya hechas no cambian.
 4. **Descuento o liquidación**: pon un descuento (porcentaje o monto fijo) a los artículos elegidos, **hasta que lo quites**, **hasta una fecha** o **entre dos fechas**. Se aplica solo al cobrar y la columna **Descuento vigente** lo muestra. **Quitar descuento** lo desactiva.
@@ -1387,7 +1389,7 @@ EMPLEADOS_JS = """## Empleados, nómina y comisiones
 Sección de administración (los descansos también los ve el encargado).
 
 ### Empleados
-Aquí se da de alta a quien va a usar el sistema: su **rol** y su contraseña (también se cambia aquí si la olvidó). **El empleado ya no trae tienda:** al **encargado** lo designa la tienda (en **Configuración › Sucursales**, campo **Encargado actual**), los **técnicos** trabajan en el **taller** (la sucursal marcada como taller) y los vendedores y administradores trabajan en la sucursal de la computadora donde inician sesión. En la lista, la columna **Sucursal** solo se llena para el encargado (su tienda) y el técnico (el taller). Los técnicos se marcan con su rol; uno de ellos puede ser el **técnico encargado**, que reparte las órdenes del taller.
+Aquí se da de alta a quien va a usar el sistema: su **rol** y su contraseña (también se cambia aquí si la olvidó). **El empleado ya no trae tienda:** al **encargado oficial** lo designa la tienda (en **Configuración › Sucursales**, campo **Encargado oficial**: responde por el inventario y cobra la comisión), los **técnicos** trabajan en el **taller** (la sucursal marcada como taller) y los vendedores y administradores trabajan en la sucursal de la computadora donde inician sesión. En la lista, la columna **Sucursal** solo se llena para el encargado (su tienda) y el técnico (el taller). Los técnicos se marcan con su rol; uno de ellos puede ser el **técnico encargado**, que reparte las órdenes del taller.
 
 @@IMG empleados.png | La lista de empleados.@@
 @@L - **①** **Nuevo empleado:** da de alta a quien va a usar el sistema.
@@ -1471,11 +1473,11 @@ CONFIG_JS = """## Configuración
 
 Los datos de **esta computadora** (servidor, sucursal, impresoras) y del negocio. Se abre con el engrane de arriba a la derecha. Encargados y administradores pueden cambiarla. Al terminar pulsa **Guardar configuración**.
 
-- **Este equipo:** la dirección del servidor y la **sucursal y caja** de esta computadora. Un **administrador** o un **vendedor** que entra aquí trabaja con esa sucursal y esa caja; un encargado o un técnico siempre trabaja con la suya. También ahí, en **Apariencia**, se elige la **gama de colores del tema oscuro**.
+- **Este equipo:** la dirección del servidor y la **sucursal y caja** de esta computadora. Quien entra aquí trabaja con esa sucursal y esa caja; si es un **encargado** o un **vendedor** y la sucursal es una tienda, queda como **encargado de turno** de ella (en el almacén y en el taller nadie toma turno). Un técnico siempre trabaja en el taller. Una vez puesta, **la sucursal y la caja del equipo solo las cambia un administrador**. También ahí, en **Apariencia**, se elige la **gama de colores del tema oscuro**.
 - **Ticket e impresora:** la impresora de tickets y el texto del ticket.
 - **Etiquetas:** la impresora y el tamaño de las etiquetas con código de barras (ver abajo).
 - **Negocio** (administrador): logo, datos del negocio, pie del ticket, plazo de **devoluciones** y **formas de pago** (por ejemplo, habilitar la tarjeta).
-- **Sucursales:** nombre, domicilio y teléfono que salen en el ticket de cada sucursal, el **encargado actual** (se elige entre los empleados con rol «Encargado de tienda»; quien deja de serlo ya no tiene tienda) y si es el **taller** de los técnicos (solo uno). Solo un administrador los cambia.
+- **Sucursales:** nombre, domicilio y teléfono que salen en el ticket de cada sucursal, el **encargado oficial** (responde por el inventario y cobra la comisión de la tienda; se elige entre los empleados con rol «Encargado de tienda»; quien deja de serlo ya no tiene tienda) y si es el **taller** de los técnicos (solo uno). Solo un administrador los cambia.
 
 @@IMG sucursales.png | Los datos de una sucursal: aquí se elige a su encargado y si es el taller.@@
 @@L - **①** **Encargado actual:** se elige entre los empleados con rol «Encargado de tienda». Quien deja de serlo ya no tiene tienda.

@@ -34,9 +34,12 @@ public class PrecioService {
     private final UsuarioRepository usuarioRepository;
     private final PermisoService permisoService;
 
-    /** Un artículo con su precio actual. {@code costoMaximo} solo viene si quien consulta puede ver costos. */
+    /**
+     * Un artículo con su precio actual. {@code modelo} es el nombre sin el color (los artículos que solo cambian de color comparten
+     * modelo); {@code costoMaximo} solo viene si quien consulta puede ver costos.
+     */
     public record Articulo(Integer idprodmaster, String nombre, String tipo, String categoria, BigDecimal precioMinimo,
-                           BigDecimal precioMaximo, BigDecimal costoMaximo, long unidades) {}
+                           BigDecimal precioMaximo, BigDecimal costoMaximo, long unidades, String modelo, String color) {}
 
     /** El precio nuevo de un artículo. */
     public record Cambio(Integer idprodmaster, BigDecimal precioVenta) {}
@@ -59,7 +62,8 @@ public class PrecioService {
             Object[] f = resumen.get(m.getIdprodmaster());
             lista.add(new Articulo(m.getIdprodmaster(), nombre, m.getTipo().name(), categoria,
                     f == null ? null : (BigDecimal) f[1], f == null ? null : (BigDecimal) f[2],
-                    verCostos && f != null ? (BigDecimal) f[3] : null, f == null ? 0 : (Long) f[4]));
+                    verCostos && f != null ? (BigDecimal) f[3] : null, f == null ? 0 : (Long) f[4],
+                    sinColor(nombre, m), m.getColor() != null ? m.getColor().getNombre() : null));
         }
         lista.sort(Comparator.comparing(Articulo::nombre, String.CASE_INSENSITIVE_ORDER));
         return lista;
@@ -95,6 +99,15 @@ public class PrecioService {
             }
         }
         return new Resultado(cambios.size(), registros);
+    }
+
+    /** El nombre sin el color con el que termina; si no termina en su color, el nombre tal cual. */
+    static String sinColor(String nombre, ProductoMaster m) {
+        String color = m.getColor() != null && m.getColor().getNombre() != null ? m.getColor().getNombre().trim() : "";
+        if (color.isEmpty() || nombre.length() <= color.length() + 1) return nombre;
+        int corte = nombre.length() - color.length();
+        if (nombre.charAt(corte - 1) != ' ' || !nombre.regionMatches(true, corte, color, 0, color.length())) return nombre;
+        return nombre.substring(0, corte).trim();
     }
 
     private static String normalizar(String s) {

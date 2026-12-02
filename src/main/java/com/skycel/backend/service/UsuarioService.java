@@ -225,15 +225,15 @@ public class UsuarioService {
                 .idusuario(u.getIdusuario())
                 .username(u.getUsername())
                 .nombreCompleto(u.getNombreCompleto())
-                .rol(u.getRol() != null ? u.getRol().name() : null)
+                .rol(u.getRolPropio() != null ? u.getRolPropio().name() : null)
                 .telefono(u.getTelefono())
                 .email(u.getEmail())
                 .activo(u.getActivo())
                 .tecnicoEncargado(Boolean.TRUE.equals(u.getTecnicoEncargado()))
                 .fechaAlta(u.getFechaAlta())
                 // la tienda solo se muestra de quien la tiene por su cargo: el encargado (su tienda) y el técnico (el taller)
-                .codti(u.getTienda() != null && tieneTiendaPorCargo(u) ? u.getTienda().getCodti() : null)
-                .nombreTienda(u.getTienda() != null && tieneTiendaPorCargo(u) ? u.getTienda().getNombre() : null);
+                .codti(u.getTiendaPropia() != null && tieneTiendaPorCargo(u) ? u.getTiendaPropia().getCodti() : null)
+                .nombreTienda(u.getTiendaPropia() != null && tieneTiendaPorCargo(u) ? u.getTiendaPropia().getNombre() : null);
 
         empleadoPerfilRepository.findByUsuarioIdusuario(u.getIdusuario())
                 .ifPresent(p -> builder
@@ -247,7 +247,7 @@ public class UsuarioService {
     }
 
     private static boolean tieneTiendaPorCargo(Usuario u) {
-        return u.getRol() == Rol.ENCARGADO_TIENDA || u.getRol() == Rol.TECNICO;
+        return u.getRolPropio() == Rol.ENCARGADO_TIENDA || u.getRolPropio() == Rol.TECNICO;
     }
 
     // ── Utilidades ────────────────────────────────────────────────────────────

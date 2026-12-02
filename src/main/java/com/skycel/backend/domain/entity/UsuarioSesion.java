@@ -28,6 +28,10 @@ public class UsuarioSesion {
     @JoinColumn(name = "codti_terminal", nullable = false)
     private Tienda tiendaTerminal;
 
+    /** La sucursal de la computadora donde se inició, si quien entró trabaja ahí como encargado de turno; si no, vacío. */
+    @Column(name = "codti_operacion")
+    private Integer codtiOperacion;
+
     @Column(name = "token_uuid", nullable = false, length = 64, unique = true)
     private String tokenUuid;
 

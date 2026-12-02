@@ -26,15 +26,17 @@ public class NotificacionService {
 
     private final NotificacionRepository notificacionRepository;
     private final UsuarioRepository usuarioRepository;
+    private final com.skycel.backend.repository.UsuarioSesionRepository usuarioSesionRepository;
 
     // ── Generar (llamado desde otros servicios) ─────────────────────────────────
 
     /** Notifica a todo el personal activo de una tienda (p. ej. avance de una garantía o de una orden). */
     @Transactional
     public void notificarTienda(Integer codti, String tipo, String titulo, String ruta) {
-        for (Usuario u : usuarioRepository.findByTienda_CodtiAndActivoTrue(codti)) {
-            crear(u, tipo, titulo, ruta);
-        }
+        java.util.Map<Integer, Usuario> destinos = new java.util.LinkedHashMap<>();
+        for (Usuario u : usuarioRepository.findByTienda_CodtiAndActivoTrue(codti)) destinos.put(u.getIdusuario(), u);
+        for (Usuario u : usuarioSesionRepository.deTurno(codti, java.time.LocalDate.now().atStartOfDay())) destinos.putIfAbsent(u.getIdusuario(), u);
+        destinos.values().forEach(u -> crear(u, tipo, titulo, ruta));
     }
 
     /** Notifica a todos los usuarios activos de un rol (p. ej. a los técnicos cuando llega un equipo nuevo). */

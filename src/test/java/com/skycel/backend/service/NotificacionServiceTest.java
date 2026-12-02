@@ -29,6 +29,7 @@ class NotificacionServiceTest {
 
     @Mock private NotificacionRepository notificacionRepository;
     @Mock private UsuarioRepository usuarioRepository;
+    @Mock private com.skycel.backend.repository.UsuarioSesionRepository usuarioSesionRepository;
 
     @InjectMocks
     private NotificacionService service;

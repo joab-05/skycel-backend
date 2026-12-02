@@ -105,8 +105,9 @@ public class EmpleadoDescansoService {
     /** ROOT/ADMIN = administrativo; encargado de Zócalo/Superche/Corpo = categoría alta; el resto (otros
      *  encargados y apoyos: vendedores, técnicos) = categoría base. Automático por rol y sucursal. */
     public static String categoriaDe(Usuario u) {
-        if (u.getRol() == Rol.ROOT || u.getRol() == Rol.ADMIN) return CAT_ADMINISTRATIVO;
-        if (u.getRol() == Rol.ENCARGADO_TIENDA && u.getTienda() != null && TIENDAS_ENCARGADO_TOP.contains(u.getTienda().getCodti()))
+        if (u.getRolPropio() == Rol.ROOT || u.getRolPropio() == Rol.ADMIN) return CAT_ADMINISTRATIVO;
+        if (u.getRolPropio() == Rol.ENCARGADO_TIENDA && u.getTiendaPropia() != null
+                && TIENDAS_ENCARGADO_TOP.contains(u.getTiendaPropia().getCodti()))
             return CAT_ENCARGADO_TOP;
         return CAT_ENCARGADO_APOYO;
     }

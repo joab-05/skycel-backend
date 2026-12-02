@@ -478,7 +478,8 @@ public class TareaService {
     CumplimientoDto cumplimiento(Integer codti, LocalDate desde, LocalDate hasta, Usuario usuario, LocalDate hoy) {
         Integer tienda = codti;
         if (tienda == null && !esAdmin(usuario)) {
-            tienda = tiendaRepository.findFirstByIdEncargado(usuario.getIdusuario()).map(Tienda::getCodti).orElse(null);
+            tienda = usuario.enTurno() ? usuario.getTienda().getCodti()
+                    : tiendaRepository.findFirstByIdEncargado(usuario.getIdusuario()).map(Tienda::getCodti).orElse(null);
             if (tienda == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indique la sucursal.");
         }
         if (tienda != null) exigirGestor(usuario, tienda, Permiso.TAREAS_EQUIPO, "Solo el encargado de esa sucursal o un administrador ve las tareas de toda la tienda.");
@@ -545,7 +546,8 @@ public class TareaService {
     private static boolean puedeVer(Usuario u, Tarea t) {
         if (esAdmin(u)) return true;
         if (t.getAsignadoA() != null) return t.getAsignadoA().getIdusuario().equals(u.getIdusuario());
-        return t.getRolDestino() == null || t.getRolDestino() == u.getRol();
+        // de turno en una tienda se ven las actividades de encargado y también las de su puesto
+        return t.getRolDestino() == null || t.getRolDestino() == u.getRol() || t.getRolDestino() == u.getRolPropio();
     }
 
     /** Administrador: cualquier tienda. Encargado: solo la tienda de la que es el encargado. Otro rol con el permiso: el permiso decide. */
@@ -553,6 +555,7 @@ public class TareaService {
         if (esAdmin(u)) return true;
         if (!permisoService.tiene(u.getRol(), permiso.name())) return false;
         if (u.getRol() != Rol.ENCARGADO_TIENDA) return true;
+        if (u.enTurno()) return u.getTienda().getCodti().equals(codti);
         return tiendaRepository.findById(codti).map(t -> u.getIdusuario().equals(t.getIdEncargado())).orElse(false);
     }
 

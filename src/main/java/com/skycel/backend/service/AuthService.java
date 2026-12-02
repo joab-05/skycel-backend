@@ -37,6 +37,12 @@ public class AuthService {
         UserDetailsImpl userDetails = (UserDetailsImpl) authentication.getPrincipal();
         Usuario usuario = userDetails.getUsuario();
 
+        // Encargado de turno: un encargado o vendedor que entra en la computadora de una tienda trabaja como encargado de ESA tienda
+        com.skycel.backend.domain.entity.Tienda delEquipo = requestDto.getCodtiEquipo() == null ? null
+                : tiendaRepository.findById(requestDto.getCodtiEquipo()).orElse(null);
+        boolean deTurno = com.skycel.backend.security.TurnoEnTienda.admite(usuario, delEquipo);
+        if (deTurno) usuario.entrarDeTurno(delEquipo);
+
         // Generamos un UUID único para encapsularlo en el JWT
         String tokenUuid = UUID.randomUUID().toString();
 
@@ -44,7 +50,9 @@ public class AuthService {
         UsuarioSesion sesion = UsuarioSesion.builder()
                 .usuario(usuario)
                 // quien no tiene tienda (un administrador o un vendedor) inicia sesión desde la primera sucursal: es solo el registro de la sesión
-                .tiendaTerminal(usuario.getTienda() != null ? usuario.getTienda() : tiendaRepository.findAll().stream().findFirst().orElse(null)) // Asumiremos que el login se hace desde la tienda default del usuario, o un valor enviado por la app. 
+                .tiendaTerminal(delEquipo != null ? delEquipo
+                        : usuario.getTienda() != null ? usuario.getTienda() : tiendaRepository.findAll().stream().findFirst().orElse(null))
+                .codtiOperacion(deTurno ? delEquipo.getCodti() : null)
                 .tokenUuid(tokenUuid)
                 .ipPublica(getClientIP(request))
                 .userAgent(request.getHeader("User-Agent"))
@@ -64,6 +72,8 @@ public class AuthService {
                 .codti(usuario.getTienda() != null ? usuario.getTienda().getCodti() : null)
                 .tecnicoEncargado(Boolean.TRUE.equals(usuario.getTecnicoEncargado()))
                 .permisos(permisoService.deUsuario(usuario))
+                .deTurno(deTurno)
+                .rolPropio(usuario.getRolPropio().name())
                 .build();
     }
 
