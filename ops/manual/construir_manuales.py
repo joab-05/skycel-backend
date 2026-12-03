@@ -482,6 +482,16 @@ Con **Juntar colores** (marcado al entrar) cada renglón es un **modelo**: la co
 3. El precio llega a **todas las sucursales y a la bodega** (las existencias y los equipos disponibles). Las ventas ya hechas no cambian.
 4. **Descuento o liquidación**: pon un descuento (porcentaje o monto fijo) a los artículos elegidos, **hasta que lo quites**, **hasta una fecha** o **entre dos fechas**. Se aplica solo al cobrar y la columna **Descuento vigente** lo muestra. **Quitar descuento** lo desactiva.
 
+### Editar un artículo (Editar artículos, administrador)
+En **Inventario › Editar artículos** se corrige un artículo ya registrado (equipo, accesorio, servicio o refacción) en la misma vista del alta, sin crear uno nuevo.
+1. Escanea la etiqueta o escribe el **código** y pulsa **Enter**. Un equipo se busca por su **IMEI o serie**.
+2. En **Datos del artículo** corrige código, categorías, descripción, color o garantía; **Quedará como** muestra el nombre final. Esto cambia en **todas las sucursales**. La categoría nueva debe ser del mismo tipo (un accesorio no se vuelve refacción).
+3. En **Datos por sucursal** elige en **Aplicar en** si el cambio va a **todas las sucursales** o solo a una, y corrige precio de venta, precio de compra, proveedor, sección o stock mínimo. La sección solo se cambia eligiendo una sucursal. La tabla **Cómo está hoy** muestra lo que tiene cada una.
+4. Con **Aplicar también a los otros colores del modelo** el cambio llega a todos los colores; el color y el código de cada uno no se tocan.
+5. Pulsa **Guardar cambios**, revisa la lista de lo que va a cambiar y confirma.
+
+Solo se guarda lo que modificas. Cuando las sucursales tienen valores distintos el campo sale vacío con la palabra **Varía**: si lo dejas vacío, cada una conserva el suyo. Si algo no se puede (por ejemplo, un código que ya usa otro artículo), no cambia nada. **Si cambias el código, las etiquetas ya impresas dejan de servir.** En un equipo, el IMEI y la condición son de la unidad que buscaste; el precio y el costo cambian en las unidades **disponibles** del modelo, y el mínimo se pone en **Equipos**.
+
 ### Movimientos
 **Movimientos** muestra el historial de cada cambio de existencia (ventas, devoluciones, traspasos, ajustes), con la fecha y quién lo hizo.
 
