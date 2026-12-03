@@ -40,6 +40,7 @@ public class ProductoService {
     private final MovimientoInventarioService movimientoInventarioService;
     private final DescripcionService       descripcionService;
     private final RenombradorCodigoProducto renombradorCodigo;
+    private final com.skycel.backend.repository.UsuarioRepository usuarioRepository;
 
     /** Contador reservado para los equipos (CEL-000001...). categoria_folio no tiene FK real, así que 0 no choca con ninguna categoría. */
     private static final short FOLIO_EQUIPOS = 0;
@@ -553,6 +554,24 @@ public class ProductoService {
 
     @Transactional
     public ProductoResponseDTO ajustarStock(String codpro, Integer codti, StockAjusteDTO dto) {
+        return ajustarStock(codpro, codti, dto, null);
+    }
+
+    /** Quien no es administrador solo ajusta o marca lo de la sucursal que le toca (la suya, o la de su turno). */
+    @Transactional(readOnly = true)
+    public void exigirOperaTienda(String codpro, Integer codti, String username) {
+        com.skycel.backend.domain.entity.Usuario u = usuarioRepository.findByUsername(username)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario autenticado no encontrado"));
+        if (u.getRol() == com.skycel.backend.domain.enums.Rol.ROOT || u.getRol() == com.skycel.backend.domain.enums.Rol.ADMIN) return;
+        Producto p = porCodigo(codpro, codti);
+        if (u.getTienda() == null || p.getTienda() == null || !u.getTienda().getCodti().equals(p.getTienda().getCodti())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo puede ajustar las existencias de su sucursal.");
+        }
+    }
+
+    /** {@code referencia}: la operación que lo origina (null si es un ajuste suelto). */
+    @Transactional
+    public ProductoResponseDTO ajustarStock(String codpro, Integer codti, StockAjusteDTO dto, String referencia) {
         // Todo cambio manual de existencias lleva su motivo: así se sabe después por qué se movió
         if (dto.getComentario() == null || dto.getComentario().trim().length() < 3) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indique el motivo del movimiento (por ejemplo: robo, daño, error de captura).");
@@ -590,7 +609,7 @@ public class ProductoService {
             }
         }
 
-        movimientoInventarioService.registrar(p, stockActual, dto.getTipo().toUpperCase(), dto.getComentario(), null);
+        movimientoInventarioService.registrar(p, stockActual, dto.getTipo().toUpperCase(), dto.getComentario(), referencia);
         return toDto(productoRepository.save(p));
     }
 

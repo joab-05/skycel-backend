@@ -492,6 +492,18 @@ En **Inventario › Editar artículos** se corrige un artículo ya registrado (e
 
 Solo se guarda lo que modificas. Cuando las sucursales tienen valores distintos el campo sale vacío con la palabra **Varía**: si lo dejas vacío, cada una conserva el suyo. Si algo no se puede (por ejemplo, un código que ya usa otro artículo), no cambia nada. **Si cambias el código, las etiquetas ya impresas dejan de servir.** En un equipo, el IMEI y la condición son de la unidad que buscaste; el precio y el costo cambian en las unidades **disponibles** del modelo, y el mínimo se pone en **Equipos**.
 
+### Ajustar existencias de una sucursal (Ajuste de existencias, administrador)
+En **Inventario › Ajuste de existencias** se descuenta mercancía dañada u obsoleta, se incrementa o se marca como rezagada una **lista** de artículos de la sucursal que elijas. Sirve para accesorios y refacciones, y para equipos por su IMEI.
+1. Elige la **Sucursal** y **Qué hacer**: descontar, incrementar, marcar como rezagada o quitar la marca.
+2. Para descontar o incrementar elige el **Motivo** (con **Otro** hay que explicar en **Notas**).
+3. Arma la lista. En **Escaneando**, cada lectura suma **1** pieza; si el código no existe en esa tienda suena un aviso. En **Por cantidad**, escribe el código o el nombre, pon la cantidad y pulsa **Agregar**.
+4. Revisa la lista: la cantidad se puede corregir escribiendo encima, **Quedará** muestra cómo queda la existencia y con la **✕** se quita un renglón.
+5. Pulsa **Descontar** (o **Incrementar**, **Marcar rezagadas**) y confirma.
+
+**Nada cambia antes de confirmar**, y la lista se aplica completa o no se aplica: si un renglón no se puede (por ejemplo, quieres descontar más de lo que hay), se dice cuál y no cambia nada. Lo descontado y lo incrementado queda en el **Control de mermas** con su motivo y quién lo hizo.
+
+**Rezagada** es solo una marca: la mercancía sigue en existencias y a la venta. **Ver rezagadas de la sucursal** muestra lo marcado y permite quitarle la marca. Un **equipo** no se incrementa por cantidad: se da de alta o se reactiva en **Equipos**. Un **encargado** sigue ajustando de un artículo a la vez desde **Inventario**, solo en su sucursal.
+
 ### Movimientos
 **Movimientos** muestra el historial de cada cambio de existencia (ventas, devoluciones, traspasos, ajustes), con la fecha y quién lo hizo.
 

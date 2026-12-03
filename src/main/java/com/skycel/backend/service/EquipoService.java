@@ -352,6 +352,11 @@ public class EquipoService {
     /** Saca de las existencias un equipo que ya no está (perdido, dañado, robado). */
     @Transactional
     public EquipoResponseDto darDeBaja(String imei, String motivo, String username) {
+        return darDeBaja(imei, motivo, username, null);
+    }
+
+    @Transactional
+    public EquipoResponseDto darDeBaja(String imei, String motivo, String username, String referencia) {
         Usuario usuario = usuario(username);
         ProductoImei u = buscar(imei);
         exigirOperaTienda(usuario, u.getTienda().getCodti());
@@ -363,7 +368,7 @@ public class EquipoService {
         }
         u.setEstado("DEBAJA");
         imeiRepository.save(u);
-        movimientoInventarioService.registrarEquipo(u, -1, "SALIDA", motivo, null);
+        movimientoInventarioService.registrarEquipo(u, -1, "SALIDA", motivo, referencia);
         return toDto(u, verCostos(usuario));
     }
 

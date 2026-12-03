@@ -181,6 +181,7 @@ public class ProductoController {
             @RequestParam(required = false) Integer codti,
             @RequestBody StockAjusteDTO request,
             @org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.core.userdetails.UserDetails user) {
+        productoService.exigirOperaTienda(codpro, codti, user.getUsername());
         return ResponseEntity.ok(sinCostos(productoService.ajustarStock(codpro, codti, request), user));
     }
 
@@ -194,6 +195,7 @@ public class ProductoController {
             @RequestParam(required = false) Integer codti,
             @RequestParam boolean rezagado,
             @org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.core.userdetails.UserDetails user) {
+        productoService.exigirOperaTienda(codpro, codti, user.getUsername());
         return ResponseEntity.ok(sinCostos(productoService.marcarRezagado(codpro, codti, rezagado), user));
     }
 

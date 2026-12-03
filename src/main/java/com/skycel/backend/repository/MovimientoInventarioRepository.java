@@ -26,6 +26,8 @@ public interface MovimientoInventarioRepository extends JpaRepository<Movimiento
                                       @Param("hasta") LocalDateTime hasta,
                                       @Param("codpro") String codpro);
 
+    boolean existsByReferencia(String referencia);
+
     /** Todo lo que le ha pasado a un equipo (por su IMEI o serie), del más antiguo al más reciente. */
     @Query("SELECT m FROM MovimientoInventario m LEFT JOIN FETCH m.usuario WHERE m.imei = :imei ORDER BY m.fecha ASC, m.idmov ASC")
     List<MovimientoInventario> rastro(@Param("imei") String imei);

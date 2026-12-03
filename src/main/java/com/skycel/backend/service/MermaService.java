@@ -122,7 +122,9 @@ public class MermaService {
         String t = motivo == null ? "" : Normalizer.normalize(motivo, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase();
         if (t.contains("inventario fisico")) return "Ajuste por inventario físico";
         if (t.contains("robo") || t.contains("extrav") || t.contains("perdi") || t.contains("perdida")) return "Robo o extravío";
-        if (t.contains("merma") || t.contains("dano") || t.contains("descompus") || t.contains("roto") || t.contains("rota")) return "Daño o merma";
+        if (t.contains("merma") || t.contains("dano") || t.contains("danad") || t.contains("descompus") || t.contains("roto") || t.contains("rota")) return "Daño o merma";
+        if (t.contains("obsolet")) return "Mercancía obsoleta";
+        if (t.contains("faltante en conteo") || t.contains("sobrante en conteo")) return "Diferencia en conteo";
         if (t.contains("muestra") || t.contains("regalo") || t.contains("consumo")) return "Muestra, regalo o consumo";
         if (t.contains("transferencia") || t.contains("traspaso")) return "Salida por transferencia (fuera de traspasos)";
         if (t.contains("error") && t.contains("captura")) return "Error de captura";
