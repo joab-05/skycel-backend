@@ -38,4 +38,6 @@ public interface MovimientoInventarioRepository extends JpaRepository<Movimiento
             "ORDER BY m.fecha DESC, m.idmov DESC")
     List<MovimientoInventario> mermas(@Param("codti") Integer codti, @Param("tipos") List<String> tipos,
                                       @Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta);
+
+    boolean existsByImeiAndTipoIn(String imei, java.util.Collection<String> tipos);
 }

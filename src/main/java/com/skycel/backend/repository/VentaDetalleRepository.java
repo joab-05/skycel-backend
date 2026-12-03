@@ -165,4 +165,6 @@ public interface VentaDetalleRepository extends JpaRepository<VentaDetalle, Inte
             AND (d.precioAutorizado IS NULL OR d.precioAutorizado = false)
             """)
     List<com.skycel.backend.dto.comision.VentaPayjoyLineaRow> lineasPayjoy(@Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta);
+
+    long countByProductoMaster_Idprodmaster(Integer idprodmaster);
 }

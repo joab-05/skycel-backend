@@ -89,4 +89,8 @@ public interface ProductoImeiRepository extends JpaRepository<ProductoImei, Long
             ORDER BY pm.nombreBase ASC, pi.fechaRegistro ASC
             """)
     List<ProductoImei> buscarDisponibles(@Param("codti") Integer codti, @Param("texto") String texto);
+
+    long countByProveedor_IdproveedorAndEstado(Short idproveedor, String estado);
+
+    long countBySeccion_IdseccionAndEstado(Short idseccion, String estado);
 }

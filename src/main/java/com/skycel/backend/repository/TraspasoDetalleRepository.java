@@ -24,4 +24,11 @@ public interface TraspasoDetalleRepository extends JpaRepository<TraspasoDetalle
             "AND (:codti IS NULL OR d.traspaso.tiendaOrigen.codti = :codti OR d.traspaso.tiendaDestino.codti = :codti) " +
             "ORDER BY d.traspaso.idtraspaso, d.iddetalle")
     List<TraspasoDetalle> faltantesPendientes(@org.springframework.data.repository.query.Param("codti") Integer codti);
+
+    /** Los renglones de envíos sin recibir y de solicitudes sin resolver que llevan ese código o ese artículo. */
+    @org.springframework.data.jpa.repository.Query("SELECT d FROM TraspasoDetalle d JOIN FETCH d.traspaso t LEFT JOIN d.productoMaster m " +
+            "WHERE t.activo = true AND ((t.tipo = 1 AND t.estado = 1) OR (t.tipo = 2 AND t.estado IN (1, 3))) " +
+            "AND (d.codpro IN :codigos OR m.idprodmaster = :master)")
+    List<TraspasoDetalle> sinTerminar(@org.springframework.data.repository.query.Param("codigos") java.util.Collection<String> codigos,
+                                      @org.springframework.data.repository.query.Param("master") Integer master);
 }

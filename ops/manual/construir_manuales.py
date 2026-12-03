@@ -504,6 +504,19 @@ En **Inventario › Ajuste de existencias** se descuenta mercancía dañada u ob
 
 **Rezagada** es solo una marca: la mercancía sigue en existencias y a la venta. **Ver rezagadas de la sucursal** muestra lo marcado y permite quitarle la marca. Un **equipo** no se incrementa por cantidad: se da de alta o se reactiva en **Equipos**. Un **encargado** sigue ajustando de un artículo a la vez desde **Inventario**, solo en su sucursal.
 
+### Eliminar lo mal registrado (Eliminar registros, administrador)
+En **Inventario › Eliminar registros** se quita lo que se capturó mal, está repetido o ya no se maneja. **Nada se borra para siempre**: deja de verse y de venderse, las ventas y compras anteriores se conservan, y se puede **restaurar**.
+
+**Un artículo:** escanea su código (o el IMEI) o escribe parte del nombre, y elígelo. Puedes **Quitar de aquí** (solo de una sucursal) o **Eliminar el artículo completo**. Antes de confirmar se muestran las piezas que se quitarán: salen como **corrección de captura**, no como merma.
+
+**Un equipo capturado por error:** búscalo por su IMEI y pulsa **Anular**. El IMEI queda libre para capturarlo bien. Solo se anula un equipo disponible que **nunca se ha vendido**; si ya se vendió y ya no está, se descuenta en **Ajuste de existencias**.
+
+**No se puede eliminar** lo que tiene un traspaso sin terminar, una orden de servicio abierta o un inventario físico sin cerrar: la pantalla dice cuál. Eliminar **no deshace** una compra ni un pago.
+
+**Catálogos sin uso:** lista las categorías, descripciones, colores, secciones y proveedores que ningún artículo usa. Haz clic en los que sobran y pulsa **Eliminar marcados**. Revisa antes: puede haber alguno que creaste para usarlo pronto.
+
+**Eliminados:** muestra qué se quitó, quién, cuándo y por qué, con el botón **Restaurar**. Un equipo no se restaura si su IMEI ya se volvió a capturar. Un código eliminado en una sucursal no se vuelve a capturar ahí: se restaura.
+
 ### Movimientos
 **Movimientos** muestra el historial de cada cambio de existencia (ventas, devoluciones, traspasos, ajustes), con la fecha y quién lo hizo.
 

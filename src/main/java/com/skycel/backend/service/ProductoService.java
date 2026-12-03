@@ -208,9 +208,11 @@ public class ProductoService {
         }
 
         // Validar que no exista el codpro en esa tienda
-        if (productoRepository.findByCodproAndTienda_Codti(codpro, dto.getCodti()).isPresent())
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Ya existe el código '" + codpro + "' en esa tienda.");
+        Optional<Producto> yaEsta = productoRepository.findByCodproAndTienda_Codti(codpro, dto.getCodti());
+        if (yaEsta.isPresent())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, Boolean.FALSE.equals(yaEsta.get().getActivo())
+                    ? "El código '" + codpro + "' se eliminó en esa tienda: restáuralo en «Eliminar registros» en lugar de capturarlo otra vez."
+                    : "Ya existe el código '" + codpro + "' en esa tienda.");
 
         // Los celulares y tablets no son productos con código: se registran por su IMEI o serie (ver EquipoService)
         exigirNoEsEquipo(master);

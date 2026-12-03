@@ -138,6 +138,7 @@ public class RastroEquipoService {
             case "DEVOLUCION" -> titulo = "Lo devolvió el cliente a " + donde;
             case "GARANTIA_VITRINA" -> titulo = m.getCantidad().signum() < 0 ? "Salió por garantía de vitrina" : "Regresó de garantía de vitrina";
             case "SALIDA" -> titulo = "Dado de baja en " + donde;
+            case "ANULACION" -> titulo = m.getCantidad().signum() < 0 ? "Se eliminó el registro (mala captura)" : "Se restauró el registro";
             case "AJUSTE" -> titulo = m.getCantidad().signum() < 0 ? "Ajuste: salió de " + donde : "Ajuste: volvió a estar disponible en " + donde;
             default -> titulo = m.getTipo();
         }

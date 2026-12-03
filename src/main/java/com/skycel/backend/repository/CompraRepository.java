@@ -28,4 +28,6 @@ public interface CompraRepository extends JpaRepository<Compra, Integer> {
 
     /** Compras que deben pasar a Vencida. */
     List<Compra> findByFechaVencimientoBeforeAndEstadoIn(LocalDate fecha, List<Byte> estados);
+
+    boolean existsByProveedor_Idproveedor(Short idproveedor);
 }

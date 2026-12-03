@@ -251,7 +251,7 @@ public class InventarioFisicoService {
     // ── Antes de enviar: qué se movió mientras se contaba ────────────────────
 
     /** Lo que no es un movimiento real de la mercancía: el corte y el alta inicial, y los ajustes (que solo los hace este inventario al cerrar). */
-    private static final Set<String> TIPOS_SIN_REVISAR = Set.of("CORTE", "ALTA", "AJUSTE");
+    private static final Set<String> TIPOS_SIN_REVISAR = Set.of("CORTE", "ALTA", "AJUSTE", "ANULACION");
 
     /**
      * Revisa, sin cambiar nada, si hubo movimientos (ventas, traspasos, devoluciones...) en la sucursal desde que se abrió el

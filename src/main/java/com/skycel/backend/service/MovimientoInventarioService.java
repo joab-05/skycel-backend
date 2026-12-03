@@ -147,6 +147,7 @@ public class MovimientoInventarioService {
             case "TRASPASO_FALTANTE" -> "Faltante de traspaso";
             case "DEVOLUCION"        -> "Devolución de venta";
             case "GARANTIA_VITRINA"  -> "Garantía de vitrina";
+            case "ANULACION"         -> "Corrección de registro";
             default                  -> tipo;
         };
     }
