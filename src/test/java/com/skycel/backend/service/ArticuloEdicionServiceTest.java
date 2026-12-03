@@ -36,6 +36,7 @@ class ArticuloEdicionServiceTest {
     @Mock private ProductoService productoService;
     @Mock private EquipoService equipoService;
     @Mock private PermisoService permisoService;
+    @Mock private SeparadorDeFicha separador;
     @InjectMocks private ArticuloEdicionService service;
 
     private ProductoMaster master(int id, String modelo, String color, TipoProducto tipo) {
@@ -75,7 +76,7 @@ class ArticuloEdicionServiceTest {
 
     private ArticuloEdicionService.Cambios cambios(Integer codti, String precio, Integer garantia, Short color, boolean todos) {
         return new ArticuloEdicionService.Cambios(null, null, null, null, color, null, garantia, null, todos, codti, null,
-                precio == null ? null : new BigDecimal(precio), null, null, null, "FUN-1", null, null, null);
+                precio == null ? null : new BigDecimal(precio), null, null, null, "FUN-1", null, null, null, null, null);
     }
 
     @Test
@@ -95,6 +96,108 @@ class ArticuloEdicionServiceTest {
         assertThat(enMina.getPreciopub()).isEqualByComparingTo("150");
         assertThat(enZocalo.getPreciopub()).isEqualByComparingTo("100");
         verifyNoInteractions(productoService);
+    }
+
+    /** Dos baterías que quedaron en la misma ficha: la FUN-1 y la FUN-2. */
+    private ArticuloEdicionService.Cambios compartida(String precio, Integer garantia, Boolean todaLaFicha, Boolean separar) {
+        return new ArticuloEdicionService.Cambios(null, null, null, null, null, null, garantia, null, false, null, null,
+                precio == null ? null : new BigDecimal(precio), null, null, null, "FUN-1", null, null, null, todaLaFicha, separar);
+    }
+
+    @Test
+    @DisplayName("si el código comparte ficha, el precio cambia solo en el que se buscó y no se separa")
+    void precioSoloDelCodigoBuscado() {
+        ProductoMaster ficha = master(1, "Funda A15", "Negro", TipoProducto.ACCESORIO);
+        Tienda zocalo = tienda(2, "Zocalo");
+        Producto uno = fila(ficha, zocalo, "FUN-1", "100"), dos = fila(ficha, zocalo, "FUN-2", "100");
+        when(masterRepository.findById(1)).thenReturn(Optional.of(ficha));
+        when(productoRepository.findByProductoMaster_IdprodmasterOrderByIdproductoAsc(1)).thenReturn(List.of(uno, dos));
+
+        ArticuloEdicionService.Resultado r = service.guardar(1, compartida("150", null, null, null), "root");
+
+        assertThat(r.separado()).isFalse();
+        assertThat(r.registros()).isEqualTo(1);
+        assertThat(r.ficha().compartidoCon()).containsExactly("FUN-2");
+        assertThat(uno.getPreciopub()).isEqualByComparingTo("150");
+        assertThat(dos.getPreciopub()).isEqualByComparingTo("100");
+        verifyNoInteractions(separador, productoService);
+    }
+
+    @Test
+    @DisplayName("con «toda la ficha» el cambio llega a los códigos que la comparten")
+    void precioDeTodaLaFicha() {
+        ProductoMaster ficha = master(1, "Funda A15", "Negro", TipoProducto.ACCESORIO);
+        Tienda zocalo = tienda(2, "Zocalo");
+        Producto uno = fila(ficha, zocalo, "FUN-1", "100"), dos = fila(ficha, zocalo, "FUN-2", "100");
+        when(masterRepository.findById(1)).thenReturn(Optional.of(ficha));
+        when(productoRepository.findByProductoMaster_IdprodmasterOrderByIdproductoAsc(1)).thenReturn(List.of(uno, dos));
+
+        service.guardar(1, compartida("150", 30, true, null), "root");
+
+        assertThat(List.of(uno, dos)).allSatisfy(p -> assertThat(p.getPreciopub()).isEqualByComparingTo("150"));
+        verify(productoService).actualizarMaster(eq(1), any());
+        verifyNoInteractions(separador);
+    }
+
+    @Test
+    @DisplayName("al tocar la ficha de un solo código, primero se separa y los cambios van a la ficha nueva")
+    void separaAntesDeCambiarLaFicha() {
+        ProductoMaster ficha = master(1, "Funda A15", "Negro", TipoProducto.ACCESORIO);
+        ProductoMaster nueva = master(7, "Funda A15", "Negro", TipoProducto.ACCESORIO);
+        nueva.setNombreBase("Funda A15 Negro (FUN-1)");
+        Tienda zocalo = tienda(2, "Zocalo");
+        Producto uno = fila(ficha, zocalo, "FUN-1", "100"), dos = fila(ficha, zocalo, "FUN-2", "100");
+        when(masterRepository.findById(1)).thenReturn(Optional.of(ficha));
+        when(masterRepository.findById(7)).thenReturn(Optional.of(nueva));
+        when(productoRepository.findByProductoMaster_IdprodmasterOrderByIdproductoAsc(1)).thenReturn(List.of(uno, dos));
+        when(productoRepository.findByProductoMaster_IdprodmasterOrderByIdproductoAsc(7)).thenReturn(List.of(uno));
+        when(separador.separar(ficha, "FUN-1")).thenReturn(nueva);
+        // el nombre lo arma actualizarMaster cuando cambia la descripción o el color
+        when(productoService.actualizarMaster(eq(7), any())).thenAnswer(x -> {
+            nueva.setNombreBase("Fundas A25 Negro");
+            return null;
+        });
+
+        ArticuloEdicionService.Resultado r = service.guardar(1, compartida("150", 30, false, null), "root");
+
+        assertThat(r.separado()).isTrue();
+        assertThat(r.ficha().idprodmaster()).isEqualTo(7);
+        assertThat(uno.getPreciopub()).isEqualByComparingTo("150");
+        assertThat(dos.getPreciopub()).isEqualByComparingTo("100");
+        verify(productoService, never()).actualizarMaster(eq(1), any());
+    }
+
+    @Test
+    @DisplayName("separar sin otro cambio arma el nombre; si ya lo usa otro artículo, no se separa")
+    void separarSinMasCambios() {
+        ProductoMaster ficha = master(1, "Funda A15 Pro", "Negro", TipoProducto.ACCESORIO);
+        ficha.setNombreProducto("A15");
+        ficha.setCompatibilidad("A15");
+        ProductoMaster nueva = master(7, "Funda A15 Pro", "Negro", TipoProducto.ACCESORIO);
+        nueva.setNombreBase("Funda A15 Pro Negro (FUN-1)");
+        nueva.setNombreProducto("A15");
+        Categoria raiz = new Categoria();
+        raiz.setIdcat((short) 1);
+        raiz.setNombre("Accesorios");
+        raiz.setIncluirEnNombre(false);
+        nueva.getCategoria().setCategoriaSuperior(raiz);
+        Tienda zocalo = tienda(2, "Zocalo");
+        when(masterRepository.findById(1)).thenReturn(Optional.of(ficha));
+        when(masterRepository.findById(7)).thenReturn(Optional.of(nueva));
+        when(productoRepository.findByProductoMaster_IdprodmasterOrderByIdproductoAsc(1))
+                .thenReturn(List.of(fila(ficha, zocalo, "FUN-1", "100"), fila(ficha, zocalo, "FUN-2", "100")));
+        when(separador.separar(ficha, "FUN-1")).thenReturn(nueva);
+
+        ArticuloEdicionService.Resultado r = service.guardar(1, compartida(null, null, false, true), "root");
+
+        assertThat(r.separado()).isTrue();
+        assertThat(nueva.getNombreBase()).isEqualTo("Fundas A15 Negro");
+        verify(masterRepository).save(nueva);
+
+        nueva.setNombreBase("Funda A15 Pro Negro (FUN-1)");
+        when(masterRepository.existsByNombreBaseIgnoreCaseAndActivoTrueAndIdprodmasterNot("Fundas A15 Negro", 7)).thenReturn(true);
+        assertThatThrownBy(() -> service.guardar(1, compartida(null, null, false, true), "root"))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("necesita un nombre");
     }
 
     @Test
@@ -137,7 +240,7 @@ class ArticuloEdicionServiceTest {
         assertThat(service.buscar(" fun-1 ").sucursales().get(0).costoMaximo()).isNull();
 
         service.guardar(1, new ArticuloEdicionService.Cambios(null, null, null, null, null, null, null, null, false, null,
-                new BigDecimal("1"), null, null, null, null, "FUN-1", null, null, null), "root");
+                new BigDecimal("1"), null, null, null, null, "FUN-1", null, null, null, null, null), "root");
         assertThat(p.getPreciopro()).isEqualByComparingTo("40");
     }
 
@@ -157,7 +260,7 @@ class ArticuloEdicionServiceTest {
         s.setTienda(tienda(2, "Zocalo"));
         when(seccionRepository.findById((short) 4)).thenReturn(Optional.of(s));
         assertThatThrownBy(() -> service.guardar(1, new ArticuloEdicionService.Cambios(null, null, null, null, null, null, null, null,
-                false, null, null, null, null, null, (short) 4, "FUN-1", null, null, null), "root"))
+                false, null, null, null, null, null, (short) 4, "FUN-1", null, null, null, null, null), "root"))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("sección");
         verify(productoRepository, never()).saveAll(any());
     }

@@ -490,6 +490,12 @@ En **Inventario › Editar artículos** se corrige un artículo ya registrado (e
 4. Con **Aplicar también a los otros colores del modelo** el cambio llega a todos los colores; el color y el código de cada uno no se tocan.
 5. Pulsa **Guardar cambios**, revisa la lista de lo que va a cambiar y confirma.
 
+**Códigos que comparten ficha.** A veces varios códigos quedaron registrados como un mismo artículo (por ejemplo, la batería de tres modelos): comparten nombre, categoría, color y garantía. Al buscar uno, la pantalla avisa **Comparte ficha con…** y en **Aplicar a** eliges:
+- **Solo el código que buscaste** (así viene): precio, costo, proveedor, sección y mínimo cambian solo en él. Si además cambias su nombre, categoría, color o garantía, queda marcado **Separar este código en su propia ficha**.
+- **Los códigos de la ficha**: el cambio, también el de precios, llega a todos.
+
+Para **corregir una ficha mal compartida**, busca un código, marca **Separar** (o cambia su descripción), revisa que **Quedará como** sea un nombre que no tenga otro artículo y guarda. Se lleva sus existencias, ventas e historial. Repite con los demás; el último que quede ya no comparte y se corrige como cualquiera. Los descuentos y promociones puestos a la ficha original no pasan a la nueva.
+
 Solo se guarda lo que modificas. Cuando las sucursales tienen valores distintos el campo sale vacío con la palabra **Varía**: si lo dejas vacío, cada una conserva el suyo. Si algo no se puede (por ejemplo, un código que ya usa otro artículo), no cambia nada. **Si cambias el código, las etiquetas ya impresas dejan de servir.** En un equipo, el IMEI y la condición son de la unidad que buscaste; el precio y el costo cambian en las unidades **disponibles** del modelo, y el mínimo se pone en **Equipos**.
 
 ### Ajustar existencias de una sucursal (Ajuste de existencias, administrador)

@@ -19,6 +19,9 @@ public interface ProductoMasterRepository extends JpaRepository<ProductoMaster, 
 
     Optional<ProductoMaster> findByNombreBaseIgnoreCaseAndActivoTrue(String nombreBase);
 
+    /** Si otro artículo activo ya se llama así. */
+    boolean existsByNombreBaseIgnoreCaseAndActivoTrueAndIdprodmasterNot(String nombreBase, Integer idprodmaster);
+
     /** Activo o no: para no volver a crear lo que alguien dio de baja. */
     boolean existsByNombreBaseIgnoreCase(String nombreBase);
     

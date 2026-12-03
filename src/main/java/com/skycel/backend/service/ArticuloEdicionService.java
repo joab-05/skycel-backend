@@ -23,6 +23,9 @@ import java.util.function.Function;
  * campos del alta. Lo que es del artículo (código, categoría, descripción, color, garantía) vale para todas las sucursales; lo que
  * es de cada sucursal (precio, costo, proveedor, sección, mínimo) se cambia en una o en todas. Con «todos los colores» el cambio
  * llega a los artículos del mismo modelo. Todo se guarda de una sola vez: si algo no se puede, no cambia nada.
+ *
+ * <p>Varios códigos pueden compartir una ficha. Salvo que se pida «toda la ficha», aquí se cambia solo el código buscado: lo de
+ * sucursal va a sus filas, y si se toca algo de la ficha (o se pide separarlo) antes se le da una ficha propia.</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -38,6 +41,7 @@ public class ArticuloEdicionService {
     private final ProductoService productoService;
     private final EquipoService equipoService;
     private final PermisoService permisoService;
+    private final SeparadorDeFicha separador;
 
     /** Cómo está el artículo en una sucursal. En equipos, de sus unidades disponibles: por eso hay mínimo y máximo. */
     public record EnSucursal(Integer codti, String tienda, String codigo, BigDecimal precioMinimo, BigDecimal precioMaximo,
@@ -52,18 +56,21 @@ public class ArticuloEdicionService {
 
     public record Ficha(Integer idprodmaster, String tipo, boolean equipo, String nombre, String codigo, Integer idCategoria,
                         Integer idDescripcion, String nombreProducto, Integer idColor, String color, Integer diasGarantia,
-                        boolean paraReparacion, List<EnSucursal> sucursales, List<Hermano> otrosColores, Unidad unidad) {}
+                        boolean paraReparacion, List<EnSucursal> sucursales, List<Hermano> otrosColores, Unidad unidad,
+                        List<String> compartidoCon) {}
 
     /**
      * Solo se manda lo que cambia. {@code codti} dice en qué sucursal cambian los datos de sucursal (null = en todas);
-     * {@code nombreProducto} vacío quita la descripción.
+     * {@code nombreProducto} vacío quita la descripción. Si el código comparte ficha, {@code todaLaFicha} aplica el cambio a todos
+     * los que la comparten y {@code separar} le da su propia ficha aunque no cambie nada más de ella.
      */
     public record Cambios(String nuevoCodigo, Short idCategoria, Integer idDescripcion, String nombreProducto, Short idColor,
                           Boolean sinColor, Integer diasGarantia, Boolean paraReparacion, boolean todosLosColores,
                           Integer codti, BigDecimal costo, BigDecimal precio, BigDecimal stockMinimo, Short idProveedor,
-                          Short idSeccion, String codigo, String imei, String nuevoImei, String condicion) {}
+                          Short idSeccion, String codigo, String imei, String nuevoImei, String condicion, Boolean todaLaFicha,
+                          Boolean separar) {}
 
-    public record Resultado(int articulos, int registros, Ficha ficha) {}
+    public record Resultado(int articulos, int registros, Ficha ficha, boolean separado) {}
 
     // ── Buscar ───────────────────────────────────────────────────────────────
 
@@ -108,15 +115,25 @@ public class ArticuloEdicionService {
                 m.getCategoria() != null ? (int) m.getCategoria().getIdcat() : null,
                 m.getDescripcion() != null ? m.getDescripcion().getIddescripcion() : null, m.getNombreProducto(),
                 m.getColor() != null ? (int) m.getColor().getIdcolor() : null, m.getColor() != null ? m.getColor().getNombre() : null,
-                m.getDiasGarantia(), Boolean.TRUE.equals(m.getParaReparacion()), sucursales, otros, u);
+                m.getDiasGarantia(), Boolean.TRUE.equals(m.getParaReparacion()), sucursales, otros, u,
+                equipo || codigo == null ? List.of() : otrosCodigos(m, codigo));
+    }
+
+    /** Las filas del artículo que cuentan: las activas, o todas si no le queda ninguna. */
+    private List<Producto> filasVigentes(ProductoMaster m) {
+        List<Producto> filas = productoRepository.findByProductoMaster_IdprodmasterOrderByIdproductoAsc(m.getIdprodmaster());
+        List<Producto> activas = filas.stream().filter(p -> Boolean.TRUE.equals(p.getActivo())).toList();
+        return activas.isEmpty() ? filas : activas;
+    }
+
+    /** Los otros códigos que comparten la ficha con este. */
+    private List<String> otrosCodigos(ProductoMaster m, String codigo) {
+        return filasVigentes(m).stream().map(Producto::getCodpro).filter(x -> x != null && !x.equals(codigo))
+                .distinct().sorted().toList();
     }
 
     private List<EnSucursal> porSucursalProductos(ProductoMaster m, String codigo, boolean verCostos) {
-        List<Producto> filas = productoRepository.findByProductoMaster_IdprodmasterOrderByIdproductoAsc(m.getIdprodmaster());
-        if (filas.stream().anyMatch(p -> Boolean.TRUE.equals(p.getActivo()))) {
-            filas = filas.stream().filter(p -> Boolean.TRUE.equals(p.getActivo())).toList();
-        }
-        return filas.stream()
+        return filasVigentes(m).stream()
                 .filter(p -> codigo == null || codigo.equals(p.getCodpro()))
                 .sorted(Comparator.comparing((Producto p) -> p.getTienda().getCodti()))
                 .map(p -> new EnSucursal(p.getTienda().getCodti(), p.getTienda().getNombre(), p.getCodpro(), p.getPreciopub(), p.getPreciopub(),
@@ -198,24 +215,43 @@ public class ArticuloEdicionService {
             }
         }
 
+        String codigo = c.codigo() == null ? null : c.codigo().trim().toUpperCase(Locale.ROOT);
+        List<String> demas = equipo || Boolean.TRUE.equals(c.todaLaFicha()) ? List.of() : otrosCodigos(m, codigo);
+        boolean soloEsteCodigo = codigo == null ? demas.size() > 1 : !demas.isEmpty();
+        if (soloEsteCodigo) {
+            if (codigo == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica qué código del artículo se está editando.");
+            if (filasVigentes(m).stream().noneMatch(p -> codigo.equals(p.getCodpro()))) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "El artículo ya no tiene el código " + codigo + ".");
+            }
+        }
+
         // los hermanos se buscan antes de renombrar: después ya no comparten el nombre
-        List<ProductoMaster> articulos = new ArrayList<>(List.of(m));
-        if (c.todosLosColores()) articulos.addAll(hermanos(m));
+        List<ProductoMaster> otrosColores = c.todosLosColores() ? hermanos(m) : List.of();
+
+        // 0. Si comparte ficha y se toca algo de ella, este código se va primero a la suya
+        boolean separado = soloEsteCodigo && (Boolean.TRUE.equals(c.separar()) || cambiaAlgo(datosDeFicha(c, true)));
+        ProductoMaster editado = separado ? separador.separar(m, codigo) : m;
+        List<ProductoMaster> articulos = new ArrayList<>(List.of(editado));
+        articulos.addAll(otrosColores);
 
         // 1. Lo que es del artículo (el color solo cambia en el que se está editando)
+        String descripcionAntes = editado.getNombreProducto(), nombreProvisional = editado.getNombreBase();
         for (ProductoMaster a : articulos) {
-            ProductoMasterUpdateDTO dto = new ProductoMasterUpdateDTO();
-            dto.setIdCategoria(c.idCategoria());
-            dto.setIdDescripcion(c.idDescripcion());
-            dto.setNombreProducto(c.idDescripcion() == null ? c.nombreProducto() : null);
-            dto.setDiasGarantia(c.diasGarantia());
-            dto.setParaReparacion(c.paraReparacion());
-            boolean esElEditado = a.getIdprodmaster().equals(m.getIdprodmaster());
-            if (esElEditado) {
-                dto.setIdColor(c.idColor());
-                dto.setSinColor(c.sinColor());
+            boolean esElEditado = a == editado;
+            ProductoMasterUpdateDTO dto = datosDeFicha(c, esElEditado);
+            if (!cambiaAlgo(dto)) continue;
+            try {
+                productoService.actualizarMaster(a.getIdprodmaster(), dto);
+            } catch (ResponseStatusException e) {
+                if (separado && esElEditado && e.getStatusCode().value() == HttpStatus.CONFLICT.value()) throw sinNombrePropio(m);
+                throw e;
             }
-            if (cambiaAlgo(dto)) productoService.actualizarMaster(a.getIdprodmaster(), dto);
+        }
+        if (separado) nombrar(editado, m, nombreProvisional);
+        // la compatibilidad que solo repetía la descripción sigue a la nueva
+        if (descripcionAntes != null && descripcionAntes.equalsIgnoreCase(editado.getCompatibilidad())
+                && !descripcionAntes.equals(editado.getNombreProducto())) {
+            editado.setCompatibilidad(editado.getNombreProducto());
         }
 
         // 2. Lo que es de cada sucursal
@@ -225,7 +261,9 @@ public class ArticuloEdicionService {
             BigDecimal costo = verCostos ? c.costo() : null;
             Usuario usuario = usuarioRepository.findByUsername(username).orElse(null);
             for (ProductoMaster a : articulos) {
-                registros += equipo ? guardarUnidades(a, c, costo, proveedor, seccion) : guardarProductos(a, c, costo, proveedor, seccion, usuario);
+                String soloCodigo = soloEsteCodigo && a == editado ? codigo : null;
+                registros += equipo ? guardarUnidades(a, c, costo, proveedor, seccion)
+                        : guardarProductos(a, soloCodigo, c, costo, proveedor, seccion, usuario);
             }
         }
 
@@ -241,23 +279,55 @@ public class ArticuloEdicionService {
         }
 
         // 4. El código, al final (cambia también en las ventas, traspasos y demás documentos que lo guardan)
-        String codigo = c.codigo() == null ? null : c.codigo().trim().toUpperCase(Locale.ROOT);
+        String codigoFinal = codigo;
         if (c.nuevoCodigo() != null && !c.nuevoCodigo().isBlank()) {
             if (equipo || codigo == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Los equipos no llevan código: se identifican por su IMEI o serie.");
             final String actual = codigo;
             Producto fila = productoRepository.findAllByCodpro(actual).stream()
-                    .filter(p -> p.getProductoMaster().getIdprodmaster().equals(m.getIdprodmaster())).findFirst()
+                    .filter(p -> p.getProductoMaster().getIdprodmaster().equals(editado.getIdprodmaster())).findFirst()
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "El artículo ya no tiene el código " + actual + "."));
             ProductoUpdateDTO dto = new ProductoUpdateDTO();
             dto.setNuevoCodpro(c.nuevoCodigo());
             productoService.actualizar(actual, fila.getTienda().getCodti(), dto);
-            codigo = c.nuevoCodigo().trim().toUpperCase(Locale.ROOT);
+            codigoFinal = c.nuevoCodigo().trim().toUpperCase(Locale.ROOT);
             registros++;
         }
 
-        ProductoMaster despues = masterRepository.findById(idprodmaster).orElse(m);
+        ProductoMaster despues = masterRepository.findById(editado.getIdprodmaster()).orElse(editado);
         ProductoImei unidad = imei == null ? null : imeiRepository.findByImei(imei.trim().toUpperCase(Locale.ROOT)).orElse(null);
-        return new Resultado(articulos.size(), registros, ficha(despues, equipo ? null : codigo, unidad));
+        return new Resultado(articulos.size(), registros, ficha(despues, equipo ? null : codigoFinal, unidad), separado);
+    }
+
+    /** Lo que se pide cambiar de la ficha; el color solo va al artículo que se está editando. */
+    private static ProductoMasterUpdateDTO datosDeFicha(Cambios c, boolean conColor) {
+        ProductoMasterUpdateDTO dto = new ProductoMasterUpdateDTO();
+        dto.setIdCategoria(c.idCategoria());
+        dto.setIdDescripcion(c.idDescripcion());
+        dto.setNombreProducto(c.idDescripcion() == null ? c.nombreProducto() : null);
+        dto.setDiasGarantia(c.diasGarantia());
+        dto.setParaReparacion(c.paraReparacion());
+        if (conColor) {
+            dto.setIdColor(c.idColor());
+            dto.setSinColor(c.sinColor());
+        }
+        return dto;
+    }
+
+    /** El nombre de la ficha recién separada, si los cambios no le dieron ya uno: el de su categoría, descripción y color. */
+    private void nombrar(ProductoMaster nueva, ProductoMaster origen, String provisional) {
+        if (!Objects.equals(nueva.getNombreBase(), provisional)) return;
+        String nombre = nueva.getCategoria() != null && nueva.getCategoria().nivel() >= 2 ? nueva.nombreCompleto() : origen.getNombreBase();
+        if (masterRepository.existsByNombreBaseIgnoreCaseAndActivoTrueAndIdprodmasterNot(nombre, nueva.getIdprodmaster())) {
+            throw sinNombrePropio(origen);
+        }
+        nueva.setNombreBase(nombre);
+        masterRepository.save(nueva);
+    }
+
+    private static ResponseStatusException sinNombrePropio(ProductoMaster origen) {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "Para separarlo, este código necesita un nombre que no tenga otro artículo "
+                + "(ahora comparte «" + origen.getNombreBase() + "»): cambia la descripción o el color. "
+                + "Si el cambio es para todos los que comparten la ficha, elígelo en «Aplicar a».");
     }
 
     private void validar(Cambios c, boolean equipo) {
@@ -272,8 +342,10 @@ public class ArticuloEdicionService {
                 || Boolean.TRUE.equals(d.getSinColor()) || d.getDiasGarantia() != null || d.getParaReparacion() != null;
     }
 
-    private int guardarProductos(ProductoMaster a, Cambios c, BigDecimal costo, Proveedor proveedor, Seccion seccion, Usuario usuario) {
+    private int guardarProductos(ProductoMaster a, String soloCodigo, Cambios c, BigDecimal costo, Proveedor proveedor, Seccion seccion,
+                                 Usuario usuario) {
         List<Producto> filas = productoRepository.findByProductoMaster_IdprodmasterOrderByIdproductoAsc(a.getIdprodmaster()).stream()
+                .filter(p -> soloCodigo == null || soloCodigo.equals(p.getCodpro()))
                 .filter(p -> c.codti() == null || c.codti().equals(p.getTienda().getCodti())).toList();
         for (Producto p : filas) {
             if (c.precio() != null) p.setPreciopub(c.precio());
