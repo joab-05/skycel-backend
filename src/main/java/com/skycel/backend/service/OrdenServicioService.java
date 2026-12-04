@@ -71,6 +71,7 @@ public class OrdenServicioService {
     private final CategoriaService                 categoriaService;
     private final CategoriaRepository              categoriaRepository;
     private final PermisoService                   permisoService;
+    private final IntentosDeConsulta intentosDeConsulta = new IntentosDeConsulta();
 
     /** Dirección pública del servidor: va en el enlace de seguimiento que se manda al cliente. */
     @org.springframework.beans.factory.annotation.Value("${skycel.publico.url:https://skycelsys.ddns.net}")
@@ -1054,16 +1055,37 @@ public class OrdenServicioService {
     }
 
     /**
-     * Consulta del cliente, sin iniciar sesión: folio + últimos 4 dígitos del teléfono del cliente de la orden. Cualquier
-     * falla (folio que no existe, teléfono que no coincide o cliente sin teléfono) da la misma respuesta 404. Solo se
-     * muestran los cambios de estado de la bitácora, nunca sus anotaciones internas (anticipos, diagnóstico...).
+     * La orden de un cliente que consulta sin iniciar sesión: folio + últimos 4 dígitos de su teléfono. Cualquier falla (folio
+     * que no existe, teléfono que no coincide o cliente sin teléfono) da la misma respuesta 404, y un folio con demasiadas
+     * fallas seguidas deja de contestar un rato.
+     */
+    private OrdenServicio ordenDelCliente(String folio, String telefono) {
+        String buscado = folio == null ? "" : folio.trim().toUpperCase();
+        intentosDeConsulta.exigirDisponible(buscado);
+        String ultimos = ultimosCuatro(telefono);
+        OrdenServicio o = ordenRepository.findByFolio(buscado)
+                .filter(x -> ultimos != null && ultimos.equals(ultimosCuatro(x.getCliente().getTelefono())))
+                .orElse(null);
+        if (o == null) {
+            intentosDeConsulta.fallo(buscado);
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No encontramos una orden con ese folio y teléfono.");
+        }
+        return o;
+    }
+
+    /** Una foto del equipo, para el cliente que consulta su orden. */
+    @Transactional(readOnly = true)
+    public OrdenServicioFoto fotoPublica(String folio, String telefono, Integer idfoto) {
+        return fotoDeLaOrden(ordenDelCliente(folio, telefono).getIdorden(), idfoto);
+    }
+
+    /**
+     * Consulta del cliente. De la bitácora solo se muestran los cambios de estado, nunca sus anotaciones internas; tampoco
+     * técnico, refacciones, costos, datos del cliente ni código de desbloqueo.
      */
     @Transactional(readOnly = true)
     public OrdenServicioPublicaResponseDto consultaPublica(String folio, String telefono) {
-        String ultimos = ultimosCuatro(telefono);
-        OrdenServicio o = ordenRepository.findByFolio(folio == null ? "" : folio.trim().toUpperCase())
-                .filter(x -> ultimos != null && ultimos.equals(ultimosCuatro(x.getCliente().getTelefono())))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No encontramos una orden con ese folio y teléfono."));
+        OrdenServicio o = ordenDelCliente(folio, telefono);
 
         List<OrdenServicioPublicaResponseDto.PasoDto> avance = new ArrayList<>();
         Byte anterior = null;
@@ -1076,9 +1098,33 @@ public class OrdenServicioService {
         String imei = o.getImei() == null ? null
                 : (o.getImei().length() > 4 ? "•".repeat(o.getImei().length() - 4) + o.getImei().substring(o.getImei().length() - 4) : o.getImei());
         boolean entregada = o.getEstado() == ENTREGADA;
+
+        // Importes: no se muestran en una orden cancelada, sin reparación o con el precio rechazado por el cliente
+        Byte autorizacion = o.getAutorizacionEstado();
+        boolean hayPrecio = o.getEstado() != CANCELADA && o.getNoQuedoMotivo() == null
+                && (autorizacion == null || autorizacion != AUT_RECHAZADA);
+        BigDecimal total = hayPrecio ? total(detalleRepository.findByOrden_IdordenOrderByIddetalle(o.getIdorden())) : BigDecimal.ZERO;
+        BigDecimal pagado = o.getEstado() == CANCELADA ? BigDecimal.ZERO
+                : anticipoRepository.findByOrden_IdordenOrderByIdanticipo(o.getIdorden()).stream()
+                        .map(OrdenServicioAnticipo::getMonto).reduce(BigDecimal.ZERO, BigDecimal::add);
+        boolean conTotal = total.signum() > 0;
+
         return OrdenServicioPublicaResponseDto.builder()
                 .folio(o.getFolio()).equipo(o.getMarca() + " " + o.getModelo()).imei(imei)
                 .sucursal(o.getTienda().getNombre())
+                .sucursalTelefono(trimOrNull(o.getTienda().getTelefono()))
+                .sucursalDireccion(trimOrNull(o.getTienda().getUbicacion()))
+                .fallaReportada(trimOrNull(o.getFallaReportada()))
+                .accesorios(trimOrNull(o.getAccesoriosDejados()))
+                .diagnostico(trimOrNull(o.getDiagnostico()))
+                .total(conTotal ? total : null)
+                .anticipo(pagado.signum() > 0 ? pagado : null)
+                .saldo(conTotal && !entregada ? total.subtract(pagado).max(BigDecimal.ZERO) : null)
+                .cotizacionPendiente(conTotal && !entregada && autorizacion != null && autorizacion == AUT_PENDIENTE)
+                .fotos(fotoRepository.findByOrden_IdordenOrderByIdfoto(o.getIdorden()).stream()
+                        .map(f -> OrdenServicioPublicaResponseDto.FotoDto.builder()
+                                .idfoto(f.getIdfoto()).descripcion(f.getDescripcion()).fecha(f.getFecha()).build())
+                        .collect(Collectors.toList()))
                 .estado(estadoDisplay(o.getEstado())).mensaje(o.getEsperaDesde() != null && o.getEstado() != LISTA && o.getEstado() != ENTREGADA && o.getEstado() != CANCELADA
                         ? "Estamos esperando una refacción para terminar la reparación de tu equipo. En cuanto llegue seguimos y te avisamos."
                         : o.getEstado() == LISTA && o.getNoQuedoMotivo() != null

@@ -15,15 +15,17 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 /**
- * Límite de peticiones por IP, con tres cubetas distintas:
+ * Límite de peticiones por IP, con cuatro cubetas distintas:
  * <ul>
  *   <li><b>general</b> (por omisión 300 por minuto): toda la API. Una tienda entera sale por la misma IP pública, así que el
  *       límite tiene que dar holgura a varias PC de JSystem y varios celulares a la vez.</li>
  *   <li><b>acceso</b> (por omisión 20 por minuto): el inicio de sesión, para frenar a quien pruebe contraseñas.</li>
  *   <li><b>consulta pública</b> (por omisión 15 por minuto): la consulta de órdenes y garantías por folio + últimos 4
  *       dígitos del teléfono, que sin límite se podría adivinar probando los 10 mil números posibles.</li>
+ *   <li><b>fotos de la consulta</b> (cinco veces el límite anterior): las fotos que carga la página de seguimiento.</li>
  * </ul>
  * No cuentan: los archivos de la aplicación web ({@code /app/**}, que el navegador guarda en caché), la prueba de salud que
  * JSystem hace cada 15 segundos y la documentación de la API.
@@ -34,9 +36,12 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     /** Tope de IP distintas que se recuerdan; al pasarlo se olvida todo (evita que el mapa crezca sin fin). */
     private static final int MAX_IPS = 20_000;
 
+    private static final Pattern FOTO_PUBLICA = Pattern.compile("/api/publico/ordenes-servicio/[^/]+/fotos/\\d+");
+
     private final Map<String, Bucket> general = new ConcurrentHashMap<>();
     private final Map<String, Bucket> acceso = new ConcurrentHashMap<>();
     private final Map<String, Bucket> consultaPublica = new ConcurrentHashMap<>();
+    private final Map<String, Bucket> fotosPublicas = new ConcurrentHashMap<>();
 
     private final int limiteGeneral;
     private final int limiteAcceso;
@@ -82,6 +87,10 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         if (path.equals("/api/auth/login")) {
             mapa = acceso;
             limite = limiteAcceso;
+        } else if (FOTO_PUBLICA.matcher(path).matches()) {
+            // una consulta trae hasta 8 fotos: con su propia cubeta no se comen las consultas (las fallas las frena el servicio)
+            mapa = fotosPublicas;
+            limite = limiteConsultaPublica * 5;
         } else if (path.startsWith("/api/publico/")) {
             mapa = consultaPublica;
             limite = limiteConsultaPublica;

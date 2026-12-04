@@ -1883,16 +1883,90 @@ class OrdenServicioServiceTest {
         }
 
         @Test
-        @DisplayName("nunca expone técnico, importes, diagnóstico, falla, datos del cliente ni anotaciones de la bitácora")
+        @DisplayName("nunca expone técnico, empleados, datos del cliente ni anotaciones de la bitácora")
         void sinDatosInternos() {
             ordenConDatosInternos();
 
-            // sin las fechas: sus fracciones de segundo pueden contener por casualidad "500" o "1200"
-            String salida = service.consultaPublica("OS-000001", "0001").toString()
-                    .replaceAll("\\d{4}-\\d{2}-\\d{2}(T[0-9:.]+)?", "");
+            String salida = service.consultaPublica("OS-000001", "0001").toString();
 
-            assertThat(salida).doesNotContain("JUAN.PEREZ", "ABIGAIL", "Sofia", "7571200001", "Pantalla estrellada",
-                    "digitalizador", "500", "1200", "Anticipo", "Técnico asignado", "Diagnóstico");
+            assertThat(salida).doesNotContain("JUAN.PEREZ", "ABIGAIL", "Sofia", "7571200001", "Técnico asignado",
+                    "352999000000001", "SRV-000001");
+        }
+
+        @Test
+        @DisplayName("muestra la falla, el diagnóstico, el total, el anticipo, el saldo y las fotos")
+        void detalleParaElCliente() {
+            int o = ordenConDatosInternos();
+            service.agregarFoto(o, new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 1}, "Pantalla rota", "juan.perez");
+
+            OrdenServicioPublicaResponseDto r = service.consultaPublica("OS-000001", "0001");
+
+            assertThat(r.getFallaReportada()).isEqualTo("Pantalla estrellada");
+            assertThat(r.getDiagnostico()).isEqualTo("Display y digitalizador dañados");
+            assertThat(r.getTotal()).isEqualByComparingTo("1200");
+            assertThat(r.getAnticipo()).isEqualByComparingTo("500");
+            assertThat(r.getSaldo()).isEqualByComparingTo("700");
+            assertThat(r.isCotizacionPendiente()).isFalse();
+            assertThat(r.getFotos()).extracting(OrdenServicioPublicaResponseDto.FotoDto::getDescripcion).containsExactly("Pantalla rota");
+            int idfoto = r.getFotos().get(0).getIdfoto();
+            assertThat(service.fotoPublica("OS-000001", "0001", idfoto).getContenido()).hasSize(4);
+        }
+
+        @Test
+        @DisplayName("sin nada que cobrar no hay importes; entregada ya no marca saldo; cancelada no muestra ninguno")
+        void importesSegunElEstado() {
+            int sinPrecio = orden();
+            assertThat(service.consultaPublica("OS-000001", "0001").getTotal()).isNull();
+            assertThat(service.consultaPublica("OS-000001", "0001").getSaldo()).isNull();
+            service.cancelar(sinPrecio, sinMotivoEspecial(), "abigail");
+
+            int o = orden(linea("SRV-000001", null, null, null));
+            hastaLista(o);
+            service.entregar(o, entrega(1), "abigail");
+            OrdenServicioPublicaResponseDto entregada = service.consultaPublica("OS-000002", "0001");
+            assertThat(entregada.getTotal()).isEqualByComparingTo("1200");
+            assertThat(entregada.getSaldo()).isNull();
+
+            int c = orden(linea("SRV-000001", null, null, null));
+            service.cancelar(c, sinMotivoEspecial(), "abigail");
+            OrdenServicioPublicaResponseDto cancelada = service.consultaPublica("OS-000003", "0001");
+            assertThat(cancelada.getTotal()).isNull();
+            assertThat(cancelada.getAnticipo()).isNull();
+            assertThat(cancelada.getSaldo()).isNull();
+        }
+
+        private CancelarOrdenRequestDto sinMotivoEspecial() {
+            CancelarOrdenRequestDto d = new CancelarOrdenRequestDto();
+            d.setMotivo("El cliente ya no quiere el arreglo");
+            return d;
+        }
+
+        @Test
+        @DisplayName("la foto pide el mismo folio y teléfono, y no se puede sacar la de otra orden")
+        void fotoProtegida() {
+            int una = orden();
+            service.agregarFoto(una, new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 1}, null, "juan.perez");
+            int idfoto = service.consultaPublica("OS-000001", "0001").getFotos().get(0).getIdfoto();
+            orden();
+
+            assertThatThrownBy(() -> service.fotoPublica("OS-000001", "9999", idfoto))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+            assertThatThrownBy(() -> service.fotoPublica("OS-000002", "0001", idfoto))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        }
+
+        @Test
+        @DisplayName("con demasiados intentos fallidos el folio deja de contestar, aun con el teléfono correcto")
+        void demasiadosIntentos() {
+            orden();
+            orden();
+            for (int i = 0; i < 10; i++) {
+                String mal = String.format("%04d", 5000 + i);
+                assertThatThrownBy(() -> service.consultaPublica("OS-000001", mal)).hasMessageContaining("404");
+            }
+
+            assertThatThrownBy(() -> service.consultaPublica("OS-000001", "0001")).hasMessageContaining("429");
+            assertThat(service.consultaPublica("OS-000002", "0001").getFolio()).isEqualTo("OS-000002");
         }
 
         @Test

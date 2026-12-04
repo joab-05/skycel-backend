@@ -210,6 +210,7 @@ function itemsMenu(s, pend, err, bajoStock) {
   if (vendeOInventaria) items.push({ h: '#/rastreo', i: ic('route'), t: 'Rastreo de equipos', grupo: 'Inventario' });
   if (tiene('INVENTARIO_AJUSTAR')) items.push({ h: '#/mermas', i: ic('triangle-alert'), t: 'Control de mermas', grupo: 'Inventario' });
   if (tiene('TRASPASOS') && (s.rol !== 'TECNICO' || s.tecnicoEncargado)) items.push({ h: '#/traspasos', i: ic('truck'), t: 'Traspasos', grupo: 'Inventario' });
+  if (puedeEditarArticulos()) items.push({ h: '#/editar-articulos', i: ic('clipboard-pen'), t: 'Editar artículos', grupo: 'Inventario' });
   if (tiene('CATALOGOS_EDITAR')) items.push({ h: '#/catalogos', i: ic('list'), t: 'Catálogos', grupo: 'Inventario' });
   if (tiene('DESCUENTOS')) items.push({ h: '#/descuentos', i: ic('tags'), t: 'Descuentos', grupo: 'Finanzas' });
   if (tiene('CAJA_MOVIMIENTOS')) items.push({ h: '#/caja', i: ic('receipt'), t: 'Caja', grupo: 'Finanzas' });
@@ -285,8 +286,8 @@ document.getElementById('btn-notificaciones').onclick = () => navegar('#/notific
  * Formato de los campos de captura: los montos llevan «$» y solo dos decimales (y se completan a «0.00» al salir del campo), y los
  * teléfonos solo aceptan 10 dígitos. Se aplica solo a cada campo nuevo que aparece en pantalla.
  */
-const SELECTOR_MONEDA = '[data-moneda], #tc-sig, #tc-fondo, #tc-contado, #rc-anticipo-monto, #pe-preventa, #pe-precompra, #pc-monto, #np-precio-venta, #np-precio-compra, '
-  + '#ef-sueldo, #df-minimo, #cn-monto, #cj-monto, #ab-monto, .ue-precio, .ue-costo, #nmd-p-monto, #nmd-d-monto, #ep-monto, #cc-umbral';
+const SELECTOR_MONEDA = '[data-moneda], #tc-sig, #tc-fondo, #tc-contado, #rc-anticipo-monto, #ea-precio, #ea-costo, #pc-monto, #np-precio-venta, #np-precio-compra, '
+  + '#ef-sueldo, #df-minimo, #cn-monto, #cj-monto, #ab-monto, #nmd-p-monto, #nmd-d-monto, #ep-monto, #cc-umbral';
 function mejorarCampos(raiz) {
   if (!raiz || !raiz.querySelectorAll) return;
   raiz.querySelectorAll(SELECTOR_MONEDA).forEach(el => {
@@ -363,7 +364,7 @@ async function render() {
     if (ruta === 'gastos-fijos') return pantallaGastosFijos();
     if (ruta === 'inventario') return pantallaInventario();
     if (ruta === 'producto' && param) return pantallaProductoDetalle(param);
-    if (ruta === 'producto-editar' && param) return pantallaProductoEditar(param);
+    if (ruta === 'editar-articulos') return pantallaEditarArticulos(param);
     if (ruta === 'caja') return pantallaCaja();
     if (ruta === 'corte' && param) return pantallaCorte(param);
     if (ruta === 'empleados') return pantallaEmpleados();
@@ -582,9 +583,6 @@ async function pantallaMenu() {
             ${t.badge ? `<span class="badge">${t.badge}</span>` : ''}
           </div>`).join('')}
       </div>`).join('')}
-    </div>
-    <div class="ayuda" style="text-align:center; margin-top:20px;">
-      Para pagos mixtos y cambios de producto, usa JSystem en la tienda.
     </div>`;
   root.querySelectorAll('[data-h]').forEach(b => b.onclick = () => navegar(b.dataset.h));
   // El reloj del banner avanza solo mientras la pantalla siga siendo el Inicio
@@ -1890,6 +1888,7 @@ async function pantallaOrdenDetalle(id) {
       <div class="detalle-fila"><span class="k">Diagnóstico</span><span class="v">${escapar(o.diagnostico || '—')}</span></div>
       ${puedeEditar && puedeTrabajar ? `<div class="grupo-botones" style="margin:4px 0 8px;"><button type="button" id="dg-editar" class="btn btn-gris btn-chico">${ic('clipboard-pen')} ${o.diagnostico ? 'Editar' : 'Escribir'} diagnóstico</button></div>
         <div id="dg-form" class="oculto"><textarea id="dg-texto" maxlength="1000" placeholder="Lo que encontró el técnico">${escapar(o.diagnostico || '')}</textarea>
+        <div class="ayuda">El cliente lo ve al consultar su orden.</div>
         <div class="grupo-botones" style="margin-top:6px;"><button type="button" id="dg-guardar" class="btn btn-azul">Guardar diagnóstico</button><button type="button" id="dg-cancelar" class="btn btn-gris">Cancelar</button></div></div>` : ''}
       <div class="detalle-fila"><span class="k">Técnico</span><span class="v">${escapar(o.nombreTecnico || 'Sin asignar')}${o.nombreTaller ? ' · ' + escapar(o.nombreTaller) : ''}</span></div>
       <div class="detalle-fila"><span class="k">Recibió</span><span class="v">${escapar(o.nombreRecibe)}</span></div>
@@ -3861,7 +3860,7 @@ async function cargarManual() {
 function temaDeRuta(ruta) {
   const mapa = {
     pos: 'Punto de Venta', equipos: 'Equipos', servicios: 'Corte de Servicios', permisos: 'Roles y permisos', caja: 'Caja', corte: 'Caja', devoluciones: 'Devoluciones', devolucion: 'Devoluciones',
-    inventario: 'Inventario', producto: 'Inventario', 'producto-editar': 'Inventario', catalogos: 'Inventario', auditoria: 'Inventario',
+    inventario: 'Inventario', producto: 'Inventario', 'editar-articulos': 'Inventario', catalogos: 'Inventario', auditoria: 'Inventario',
     'inventario-fisico': 'Inventario físico', mermas: 'Control de mermas', rastreo: 'Rastreo de equipos', tareas: 'Tareas', traspasos: 'Traspasos', traspaso: 'Traspasos', 'traspaso-nuevo': 'Traspasos', faltantes: 'Traspasos',
     clientes: 'Clientes', cliente: 'Clientes', cxc: 'Cuentas por Cobrar', cuenta: 'Cuentas por Cobrar',
     garantias: 'Garantías', garantia: 'Garantías',
@@ -4272,8 +4271,15 @@ async function pantallaInventario() {
           <div class="orden-item">
             <div class="orden-cab"><span class="orden-folio">${escapar(x.nombre)}</span><span style="font-weight:700;">${Number(x.existencia)}</span></div>
             <div class="orden-cliente">${escapar(x.tienda)}${x.esAlmacen ? ' (bodega)' : ''} · ${x.esEquipo ? 'Equipo (IMEI)' : escapar(x.codpro)}${x.precio != null ? ' · ' + formatoDinero(x.precio) : ''}</div>
-            ${puedePedir ? `<button class="btn btn-azul btn-chico iv-pedir" data-i="${i}" style="margin-top:6px;">${ic('arrow-left-right')} ${x.esEquipo ? 'Elegir equipos en la solicitud' : 'Pedir traspaso'}</button>` : ''}
+            <div class="grupo-botones" style="margin-top:6px;">
+              ${x.esEquipo ? `<button class="btn btn-gris btn-chico iv-imei" data-i="${i}">${ic('smartphone')} Ver IMEI</button>`
+                : x.codpro ? `<button class="btn btn-gris btn-chico iv-copiar" data-i="${i}">${ic('clipboard-check')} Copiar código</button>` : ''}
+              ${puedePedir ? `<button class="btn btn-azul btn-chico iv-pedir" data-i="${i}">${ic('arrow-left-right')} ${x.esEquipo ? 'Elegir equipos en la solicitud' : 'Pedir traspaso'}</button>` : ''}
+            </div>
+            <div class="iv-unidades"></div>
           </div>`).join('');
+        cont.querySelectorAll('.iv-copiar').forEach(b => b.onclick = () => copiarTexto(existencias[Number(b.dataset.i)].codpro, 'Código'));
+        cont.querySelectorAll('.iv-imei').forEach(b => b.onclick = () => verImeisDeTienda(existencias[Number(b.dataset.i)], b.closest('.orden-item').querySelector('.iv-unidades'), q));
         cont.querySelectorAll('.iv-pedir').forEach(b => b.onclick = async () => {
           const x = existencias[Number(b.dataset.i)];
           // un equipo se pide por IMEI o serie: se elige en el formulario de la solicitud
@@ -4422,6 +4428,44 @@ function nombreArmadoDeArticulo(categorias, idHoja, descripcion, color) {
 async function cargarDescripciones(idCategoria) {
   if (!idCategoria) return [];
   try { return await api('GET', '/api/descripciones?idCategoria=' + idCategoria); } catch { return []; }
+}
+
+/** Copia un texto al portapapeles y lo avisa. */
+async function copiarTexto(texto, que) {
+  try {
+    await navigator.clipboard.writeText(texto);
+  } catch {
+    // sin permiso de portapapeles (o sin https): la forma de antes
+    const t = document.createElement('textarea');
+    t.value = texto;
+    document.body.appendChild(t);
+    t.select();
+    const ok = document.execCommand('copy');
+    t.remove();
+    if (!ok) { mostrarMensaje(root, 'No se pudo copiar. Cópialo a mano: ' + texto, 'error'); return; }
+  }
+  mostrarMensaje(root, `${que} copiado: ${texto}`, 'ok');
+}
+
+/** Los IMEI o series disponibles de un equipo en una tienda, para verlos y copiarlos; tocar otra vez los esconde. */
+async function verImeisDeTienda(x, cont, buscado) {
+  if (cont.innerHTML) { cont.innerHTML = ''; return; }
+  cont.innerHTML = '<div class="ayuda">Cargando...</div>';
+  try {
+    const unidades = (await api('GET', `/api/equipos/tienda/${x.codti}`)).filter(u => u.estado === 'DISPONIBLE' && u.idprodmaster === x.idprodmaster);
+    // si se llegó buscando un IMEI, ese va primero
+    const q = (buscado || '').toLowerCase();
+    unidades.sort((a, b) => Number(b.imei.toLowerCase().includes(q)) - Number(a.imei.toLowerCase().includes(q)));
+    cont.innerHTML = !unidades.length ? '<div class="ayuda">Esa tienda ya no tiene unidades disponibles.</div>' : unidades.map(u => `
+      <div class="detalle-fila"><span class="k"><strong>${escapar(u.imei)}</strong> · ${formatoDinero(u.precioVenta)}${u.condicion && u.condicion !== 'NUEVO' ? ' · ' + escapar(u.condicion.toLowerCase()) : ''}</span>
+        <span class="v"><button type="button" class="btn btn-gris btn-chico" data-imei="${escapar(u.imei)}">Copiar</button></span></div>`).join('')
+      + (unidades.length > 1 ? '<button type="button" class="btn btn-gris btn-chico" data-todos style="margin-top:6px;">Copiar todos</button>' : '');
+    cont.querySelectorAll('[data-imei]').forEach(b => b.onclick = () => copiarTexto(b.dataset.imei, 'IMEI'));
+    const todos = cont.querySelector('[data-todos]');
+    if (todos) todos.onclick = () => copiarTexto(unidades.map(u => u.imei).join('\n'), 'Lista de IMEI');
+  } catch (err) {
+    cont.innerHTML = `<div class="mensaje error">${escapar(err.network ? 'Sin conexión con el servidor.' : err.message)}</div>`;
+  }
 }
 
 /** Formulario para crear una descripción nueva en la categoría; si ya existe una igual, el servidor devuelve esa. */
@@ -4773,13 +4817,15 @@ async function pantallaProductoDetalle(param) {
 
   const puedeEditar = Sesion.tiene('INVENTARIO_AJUSTAR');      // ajustar stock y ver los movimientos
   const verCostoProducto = Sesion.tiene('COSTOS_VER');
-  const puedeEditarDatos = Sesion.tiene('INVENTARIO_EDITAR');   // cambiar precios y datos del artículo: vista aparte
+  const puedeEditarDatos = puedeEditarArticulos();             // cambiar precios y datos: en «Editar artículos»
   const rutaCategoria = [p.categoriaPrincipal, p.subcategoria1, p.subcategoria2].filter(Boolean).join(' › ') || p.nombreCategoria || '';
   root.innerHTML = `
     <button class="enlace" id="pd-volver" style="margin-bottom:6px;">${ic('arrow-left')} Volver a inventario</button>
     ${cabeceraPantalla(`${TIPO_ICONO[p.tipo] || ''} ${escapar(p.nombreProductoMaster)}`, `${escapar(p.codpro)}${rutaCategoria ? ' · ' + escapar(rutaCategoria) : ''}`,
       (p.bajoStock ? '<span class="pastilla error">' + ic('triangle-alert') + ' Bajo stock</span>' : '') +
-      (puedeEditarDatos ? `<button id="pd-editar" class="btn btn-azul">${ic('pencil')} Editar producto</button>` : ''))}
+      (Sesion.tiene('AUDITORIA') ? `<button class="btn btn-gris" onclick="navegar('#/auditoria/producto-master~${p.idProductoMaster}')">${ic('history')} Historial del artículo</button>
+      <button class="btn btn-gris" onclick="navegar('#/auditoria/producto~${p.idproducto}')">${ic('history')} Historial de esta sucursal</button>` : '') +
+      (puedeEditarDatos ? `<button id="pd-editar" class="btn btn-azul">${ic('clipboard-pen')} Editar artículo</button>` : ''))}
     <div class="kp-h">
       ${p.tipo !== 'SERVICIO' ? kpiH(p.bajoStock ? 'c4' : 'c3', 'package', String(Number(p.stock)), 'En existencia' + (Number(p.stockMinimo) > 0 ? ' (mínimo ' + Number(p.stockMinimo) + ')' : '')) : kpiH('c3', 'package', '∞', 'Existencias (un servicio no se agota)')}
       ${kpiH('c1', 'banknote', formatoDinero(p.preciopub), 'Precio de venta')}
@@ -4835,7 +4881,7 @@ async function pantallaProductoDetalle(param) {
 
   document.getElementById('pd-volver').onclick = () => navegar('#/inventario');
   if (puedeEditarDatos) {
-    document.getElementById('pd-editar').onclick = () => navegar(`#/producto-editar/${encodeURIComponent(codti)}~${encodeURIComponent(codpro)}`);
+    document.getElementById('pd-editar').onclick = () => navegar(`#/editar-articulos/${encodeURIComponent(codpro)}`);
   }
   if (puedeEditar) {
     const btnStock = document.getElementById('pd-guardar-stock');
@@ -4863,242 +4909,7 @@ async function pantallaProductoDetalle(param) {
   }
 }
 
-/**
- * Edición del artículo — solo ROOT/ADMIN. Aquí (y solo aquí) se cambian precios y datos del registro; el punto de venta
- * cobra lo que diga Inventario. Tres bloques: datos del artículo (comunes a todas las sucursales), precios de esta
- * sucursal (con opción de aplicarlos en todas) y, en celulares, cada unidad (condición, costo, precio propio).
- */
-async function pantallaProductoEditar(param) {
-  const [codti, codpro] = param.split('~').map(decodeURIComponent);
-  const s = Sesion.obtener();
-  if (!Sesion.tiene('INVENTARIO_EDITAR')) { root.innerHTML = '<div class="tarjeta">No tienes permiso para editar productos.</div>'; return; }
-  root.innerHTML = '<div class="vacio">Cargando...</div>';
-  let p, categorias = [], proveedores = [], colores = [];
-  const volver = `#/producto/${encodeURIComponent(codti)}~${encodeURIComponent(codpro)}`;
-  try {
-    const productos = await api('GET', `/api/productos/tienda/${codti}`);
-    p = productos.find(x => x.codpro === codpro);
-    if (!p) throw new ApiError('No se encontró el producto.', {});
-    try {
-      const aplanar = (lista) => lista.flatMap(c => [c, ...(c.subcategorias ? aplanar(c.subcategorias) : [])]);
-      categorias = aplanar(await api('GET', '/api/categorias'));
-    } catch { /* sin categorías se puede editar lo demás */ }
-    try {
-      [proveedores, colores] = await Promise.all([api('GET', '/api/catalogos/proveedores'), api('GET', '/api/catalogos/colores')]);
-    } catch { /* sin catálogos se puede editar lo demás */ }
-  } catch (err) {
-    root.innerHTML = `<div class="tarjeta"><div class="mensaje error">${escapar(err.network ? 'Sin conexión con el servidor.' : err.message)}</div>
-      <button class="btn btn-gris" onclick="navegar('#/inventario')">Ir a inventario</button></div>`;
-    return;
-  }
-
-  const esEquipo = p.tipo === 'CELULAR' || p.tipo === 'TABLET';
-  const esServicio = p.tipo === 'SERVICIO';
-  const catsDelTipo = categorias.filter(c => c.tipo === p.tipo);
-  const catActual = catsDelTipo.find(c => c.nombre === p.nombreCategoria);
-  // Artículo del árbol de categorías (subcategoría 1 o 2): se edita por categorías + nombre del producto
-  const rutaActual = p.idCategoria != null ? rutaDeCategoria(categorias, p.idCategoria) : [];
-  const enArbol = rutaActual.length >= 2;
-  const ayudaSucursal = `Precios de <strong>${escapar(p.nombreTienda || 'esta sucursal')}</strong>`;
-
-  root.innerHTML = `
-    <button class="enlace" id="pe-volver" style="margin-bottom:6px;">${ic('arrow-left')} Volver al producto</button>
-    ${cabeceraPantalla(ic('pencil') + ' Editar producto', `${escapar(p.nombreProductoMaster)} · código <strong>${escapar(p.codpro)}</strong> (el código no cambia)`, `
-      <button class="btn btn-gris" onclick="navegar('#/auditoria/producto-master~${p.idProductoMaster}')">${ic('history')} Historial del artículo</button>
-      <button class="btn btn-gris" onclick="navegar('#/auditoria/producto~${p.idproducto}')">${ic('history')} Historial de esta sucursal</button>`)}
-
-    <div class="dos-cols">
-    <div class="tarjeta">
-      <h2>Datos del artículo</h2>
-      <div class="ayuda">Se aplican en <strong>todas las sucursales</strong>.</div>
-      ${enArbol ? `
-        <div class="ayuda">Categoría principal: <strong>${escapar(rutaActual[0].nombre)}</strong></div>
-        <label class="obligatorio">Subcategoría 1</label>
-        <select id="pe-sub1">${hijosDeCategoria(categorias, rutaActual[0].idcat).map(c => `<option value="${c.idcat}" ${c.idcat === rutaActual[1].idcat ? 'selected' : ''}>${escapar(c.nombre)}</option>`).join('')}</select>
-        <label>Subcategoría 2</label>
-        <select id="pe-sub2"></select>
-        <label>Descripción del producto</label>
-        <div class="fila">
-          <select id="pe-descripcion"><option value="">(sin descripción)</option></select>
-          <button id="pe-nueva-descripcion" class="btn btn-azul btn-chico" style="flex:0 0 auto;">+ Nueva</button>
-          <button id="pe-eliminar-descripcion" class="btn btn-rojo btn-chico" style="flex:0 0 auto;" title="Eliminar la descripción elegida">${ic('trash-2')}</button>
-        </div>
-        <div id="pe-descripcion-form" class="oculto"></div>
-        <label>Color <span class="ayuda" style="display:inline;">(opcional)</span></label>
-        <select id="pe-color-art"><option value="">(sin color)</option>${colores.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
-          .map(x => `<option value="${x.id}" ${p.idColorArticulo === x.id ? 'selected' : ''}>${escapar(x.nombre)}</option>`).join('')}</select>
-        <div class="ayuda" style="margin:6px 0 2px 0;">Se registra como: <strong id="pe-vista-previa">—</strong></div>
-      ` : `
-        <label class="obligatorio">Nombre</label>
-        <input id="pe-nombre" maxlength="255" value="${escapar(p.nombreProductoMaster)}">
-        ${catsDelTipo.length ? `
-          <label>Categoría</label>
-          <select id="pe-categoria">${catsDelTipo.map(c => `<option value="${c.idcat}" ${catActual && catActual.idcat === c.idcat ? 'selected' : ''}>${escapar(c.nombre)}</option>`).join('')}</select>` : ''}
-        ${!esEquipo ? `<label>Compatibilidad</label><input id="pe-compat" maxlength="255" value="${escapar(p.compatibilidad || '')}" placeholder="Modelos con los que sirve">` : ''}
-      `}
-      <label>Días de garantía</label>
-      <input id="pe-garantia" type="number" inputmode="numeric" min="0" step="1" value="${p.diasGarantia ?? ''}">
-      ${esServicio ? `<label style="display:flex;align-items:center;gap:8px;font-weight:400;">
-        <input type="checkbox" id="pe-reparacion" style="width:auto;" ${p.paraReparacion ? 'checked' : ''}> Es mano de obra del taller (se agrega a las órdenes de reparación, no se cobra en caja)
-      </label>` : ''}
-      <button id="pe-guardar-datos" class="btn btn-azul">Guardar datos</button>
-    </div>
-
-    <div class="tarjeta">
-      <h2>Precios, proveedor y alerta de stock</h2>
-      <div class="ayuda">${ayudaSucursal}.</div>
-      <label>Proveedor</label>
-      <select id="pe-proveedor"><option value="">(sin proveedor)</option>${proveedores.slice().sort((a, b) => (a.nombreCorto || '').localeCompare(b.nombreCorto || '', 'es'))
-        .map(x => `<option value="${x.id}" ${p.proveedor && p.proveedor.id === x.id ? 'selected' : ''}>${escapar(x.nombreCorto)}</option>`).join('')}</select>
-      <div class="fila">
-        <div><label>Precio de compra</label><input id="pe-precompra" type="number" inputmode="decimal" step="0.01" min="0" value="${p.preciopro ?? ''}"></div>
-        <div><label class="obligatorio">Precio de venta</label><input id="pe-preventa" type="number" inputmode="decimal" step="0.01" min="0.01" value="${p.preciopub ?? ''}"></div>
-      </div>
-      ${esServicio ? '' : `<label>Stock mínimo (alerta)</label><input id="pe-stockmin" type="number" inputmode="decimal" step="1" min="0" value="${p.stockMinimo ?? 0}">`}
-      <label class="casilla"><input type="checkbox" id="pe-todas" checked> Aplicar el precio de venta en <strong>todas las sucursales y en la bodega</strong></label>
-      <button id="pe-guardar-precios" class="btn btn-azul">Guardar precios</button>
-    </div>
-
-    ${esEquipo && p.imeisDisponibles?.length ? `
-    <div class="tarjeta">
-      <h2>Unidades disponibles (${p.imeisDisponibles.length})</h2>
-      <div class="ayuda">Cada unidad puede tener su propio costo y precio (por ejemplo un equipo seminuevo). Sin precio propio se cobra el del modelo.</div>
-      ${p.imeisDisponibles.map((u, idx) => `
-        <div class="unidad-edit" data-idx="${idx}">
-          <div class="unidad-imei">${escapar(u.imei)} ${u.tienePrecioPropio ? '<span class="pastilla reparacion">Precio propio</span>' : ''}</div>
-          <div class="fila">
-            <div><label>Condición</label>
-              <select class="ue-condicion">${['NUEVO', 'SEMINUEVO', 'REACONDICIONADO'].map(c => `<option ${u.condicion === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
-            <div><label>Costo</label><input class="ue-costo" type="number" inputmode="decimal" step="0.01" min="0" value="${u.costoUnitario ?? ''}"></div>
-            <div><label>Precio</label><input class="ue-precio" type="number" inputmode="decimal" step="0.01" min="0.01" value="${u.precioVenta ?? ''}"></div>
-          </div>
-          <div class="grupo-botones">
-            <button class="btn btn-azul btn-chico ue-guardar">Guardar unidad</button>
-            ${u.tienePrecioPropio ? '<button class="btn btn-gris btn-chico ue-quitar">Volver al precio del modelo</button>' : ''}
-          </div>
-        </div>`).join('')}
-    </div>` : ''}
-    </div>`;
-
-  document.getElementById('pe-volver').onclick = () => navegar(volver);
-  const errorDe = (err) => err.network ? 'Sin conexión con el servidor.' : err.message;
-  const numero = (id) => { const v = document.getElementById(id)?.value; return v === '' || v == null ? null : Number(v); };
-
-  if (enArbol) {
-    const selSub1 = document.getElementById('pe-sub1');
-    const selSub2 = document.getElementById('pe-sub2');
-    const selDescripcion = document.getElementById('pe-descripcion');
-    const selColorArt = document.getElementById('pe-color-art');
-    const hojaActual = () => Number(selSub2.value) || Number(selSub1.value);
-    let descripciones = [];
-    const llenarSub2 = (elegida) => {
-      selSub2.innerHTML = '<option value="">(ninguna)</option>' +
-        hijosDeCategoria(categorias, Number(selSub1.value)).map(c => `<option value="${c.idcat}">${escapar(c.nombre)}</option>`).join('');
-      if (elegida) selSub2.value = elegida;
-    };
-    const vistaPrevia = () => {
-      const d = descripciones.find(x => x.id === Number(selDescripcion.value));
-      const c = colores.find(x => x.id === Number(selColorArt.value));
-      document.getElementById('pe-vista-previa').textContent = nombreArmadoDeArticulo(categorias, hojaActual(), d?.nombre, c?.nombre) || '—';
-    };
-    const llenarDescripciones = async (elegida) => {
-      descripciones = await cargarDescripciones(hojaActual());
-      selDescripcion.innerHTML = '<option value="">(sin descripción)</option>' + descripciones.map(d => `<option value="${d.id}">${escapar(d.nombre)}</option>`).join('');
-      if (elegida != null) selDescripcion.value = elegida;
-      vistaPrevia();
-    };
-    llenarSub2(rutaActual[2]?.idcat);
-    llenarDescripciones(p.idDescripcion);
-    selSub1.onchange = () => { llenarSub2(null); llenarDescripciones(); };
-    selSub2.onchange = () => llenarDescripciones();
-    selDescripcion.onchange = vistaPrevia;
-    selColorArt.onchange = vistaPrevia;
-    document.getElementById('pe-eliminar-descripcion').onclick = async () => {
-      const d = descripciones.find(x => x.id === Number(selDescripcion.value));
-      if (!d) { mostrarMensaje(root, 'Elige primero la descripción que quieres eliminar.', 'error'); return; }
-      if (!confirm(`¿Eliminar la descripción "${d.nombre}"? Solo se puede si ningún artículo la usa.`)) return;
-      try {
-        await api('DELETE', '/api/descripciones/' + d.id);
-        mostrarMensaje(root, 'Descripción eliminada.', 'ok');
-        llenarDescripciones();
-      } catch (err) { mostrarMensaje(root, errorDe(err), 'error'); }
-    };
-    document.getElementById('pe-nueva-descripcion').onclick = () => {
-      formularioNuevaDescripcion(document.getElementById('pe-descripcion-form'), { idcat: hojaActual(), nombre: rutaDeCategoria(categorias, hojaActual()).slice(-1)[0]?.nombre || '' },
-        (d) => { llenarDescripciones(d.id); mostrarMensaje(root, `Descripción "${d.nombre}" lista para elegir.`, 'ok'); });
-    };
-  }
-
-  document.getElementById('pe-guardar-datos').onclick = async (e) => {
-    let cuerpo;
-    if (enArbol) {
-      const hoja = Number(document.getElementById('pe-sub2').value) || Number(document.getElementById('pe-sub1').value);
-      if (!hoja) { mostrarMensaje(root, 'Elige la subcategoría 1.', 'error'); return; }
-      cuerpo = { idCategoria: hoja };
-      const dsel = document.getElementById('pe-descripcion').value;
-      if (dsel) cuerpo.idDescripcion = Number(dsel); else if (p.nombreProducto) cuerpo.nombreProducto = '';
-      const csel = document.getElementById('pe-color-art').value;
-      if (csel) cuerpo.idColor = Number(csel); else if (p.idColorArticulo != null) cuerpo.sinColor = true;
-    } else {
-      const nombre = document.getElementById('pe-nombre').value.trim();
-      if (!nombre) { mostrarMensaje(root, 'El nombre no puede quedar vacío.', 'error'); return; }
-      cuerpo = { nombreBase: nombre };
-      const cat = document.getElementById('pe-categoria');
-      if (cat && cat.value) cuerpo.idCategoria = Number(cat.value);
-      const compat = document.getElementById('pe-compat');
-      if (compat) cuerpo.compatibilidad = compat.value.trim();
-    }
-    const gar = numero('pe-garantia');
-    if (gar != null) cuerpo.diasGarantia = gar;
-    const rep = document.getElementById('pe-reparacion');
-    if (rep) cuerpo.paraReparacion = rep.checked;
-    e.target.disabled = true;
-    try {
-      await api('PATCH', `/api/productos/master/${p.idProductoMaster}`, cuerpo);
-      mostrarMensaje(root, 'Datos actualizados en todas las sucursales.', 'ok');
-      setTimeout(() => pantallaProductoEditar(param), 700);
-    } catch (err) { mostrarMensaje(root, errorDe(err), 'error'); e.target.disabled = false; }
-  };
-
-  document.getElementById('pe-guardar-precios').onclick = async (e) => {
-    const venta = numero('pe-preventa');
-    if (venta == null || venta <= 0) { mostrarMensaje(root, 'Indica un precio de venta mayor a cero.', 'error'); return; }
-    const todas = document.getElementById('pe-todas').checked;
-    // En todas las sucursales solo viaja el costo si se cambió: el de cada tienda no se pisa por tocar el precio
-    const compra = numero('pe-precompra');
-    const cuerpo = { precioVenta: venta };
-    if (compra != null && (!todas || compra !== Number(p.preciopro))) cuerpo.precioCompra = compra;
-    const idProv = numero('pe-proveedor');
-    if (idProv != null) cuerpo.idProveedor = idProv;
-    if (!esServicio) cuerpo.stockMinimo = numero('pe-stockmin') ?? 0;
-    e.target.disabled = true;
-    try {
-      await api('PUT', `/api/productos/${encodeURIComponent(codpro)}?codti=${encodeURIComponent(codti)}&aTodasLasSucursales=${todas}`, cuerpo);
-      mostrarMensaje(root, todas ? 'Precio actualizado en todas las sucursales.' : 'Precios actualizados.', 'ok');
-      setTimeout(() => pantallaProductoEditar(param), 700);
-    } catch (err) { mostrarMensaje(root, errorDe(err), 'error'); e.target.disabled = false; }
-  };
-
-  root.querySelectorAll('.unidad-edit').forEach(fila => {
-    const u = p.imeisDisponibles[Number(fila.dataset.idx)];
-    fila.querySelector('.ue-guardar').onclick = async (e) => {
-      const precio = Number(fila.querySelector('.ue-precio').value);
-      const costoTxt = fila.querySelector('.ue-costo').value;
-      if (!(precio > 0)) { mostrarMensaje(root, 'Indica un precio mayor a cero para la unidad.', 'error'); return; }
-      e.target.disabled = true;
-      try {
-        // un solo cambio al equipo (las rutas /api/productos/imei/... ya no existen: el equipo se corrige en /api/equipos/{imei})
-        const cambio = { condicion: fila.querySelector('.ue-condicion').value };
-        if (costoTxt !== '') cambio.costo = Number(costoTxt);
-        if (Math.abs(precio - Number(u.precioVenta)) > 0.004) cambio.precioVenta = precio;   // el precio solo se toca si cambió
-        await api('PUT', `/api/equipos/${encodeURIComponent(u.imei)}`, cambio);
-        mostrarMensaje(root, 'Unidad actualizada.', 'ok');
-        setTimeout(() => pantallaProductoEditar(param), 700);
-      } catch (err) { mostrarMensaje(root, errorDe(err), 'error'); e.target.disabled = false; }
-    };
-  });
-}
-
+/** Los movimientos de existencia de un artículo en los últimos 30 días, para su detalle. */
 async function cargarHistorialInventario(codti, codpro) {
   const cont = document.getElementById('pd-historial');
   if (!cont) return;

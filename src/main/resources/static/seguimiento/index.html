@@ -11,6 +11,7 @@
   body { margin:0; background:var(--fondo); color:var(--texto); font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
   main { max-width:480px; margin:0 auto; padding:24px 16px 40px; }
   h1 { font-size:22px; margin:8px 0 4px; }
+  h2 { font-size:15px; margin:0 0 8px; }
   p.sub { margin:0 0 18px; color:var(--suave); }
   .tarjeta { background:var(--tarjeta); border:1px solid var(--borde); border-radius:16px; padding:18px; margin-bottom:14px; }
   label { display:block; font-size:13px; color:var(--suave); margin:10px 0 4px; }
@@ -20,8 +21,25 @@
   .estado.lista { background:#dcfce7; color:var(--verde); }
   .estado.cancelada { background:#fee2e2; color:var(--rojo); }
   .mensaje { font-size:17px; margin:14px 0 6px; }
+  .barra { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-top:16px; }
+  .barra div { border-top:6px solid var(--borde); border-radius:3px; padding-top:6px; font-size:12px; color:var(--suave); text-align:center; }
+  .barra div.hecho { border-top-color:var(--verde); color:var(--texto); font-weight:600; }
   dl { margin:14px 0 0; display:grid; grid-template-columns: auto 1fr; gap:6px 14px; font-size:15px; }
   dt { color:var(--suave); } dd { margin:0; text-align:right; }
+  dl.importes { margin-top:0; }
+  dl.importes dt.fuerte, dl.importes dd.fuerte { font-weight:700; color:var(--texto); font-size:18px; border-top:1px solid var(--borde); padding-top:8px; }
+  .texto { margin:0 0 12px; font-size:15px; white-space:pre-line; overflow-wrap:anywhere; }
+  .texto:last-child { margin-bottom:0; }
+  .texto small { display:block; color:var(--suave); font-size:13px; }
+  .aviso { margin:10px 0 0; padding:10px 12px; border-radius:10px; background:#fef3c7; color:#92400e; font-size:14px; }
+  .fotos { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+  .fotos figure { margin:0; cursor:pointer; }
+  .fotos img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:10px; border:1px solid var(--borde); display:block; }
+  .fotos figcaption { font-size:12px; color:var(--suave); margin-top:4px; overflow-wrap:anywhere; }
+  .visor { position:fixed; inset:0; background:rgba(0,0,0,.9); display:flex; flex-direction:column; align-items:center; justify-content:center; padding:14px; z-index:10; cursor:pointer; }
+  .visor img { max-width:100%; max-height:85vh; border-radius:8px; }
+  .visor p { color:#fff; margin:10px 0 0; text-align:center; }
+  a.boton { display:block; text-align:center; margin-top:10px; padding:12px; font-weight:600; border-radius:10px; background:var(--azul); color:#fff; text-decoration:none; }
   ol { list-style:none; margin:10px 0 0; padding:0; }
   li { padding:9px 0 9px 22px; position:relative; border-left:2px solid var(--borde); margin-left:6px; font-size:15px; }
   li::before { content:""; position:absolute; left:-7px; top:14px; width:12px; height:12px; border-radius:50%; background:var(--azul); }
@@ -55,15 +73,67 @@
   if (q.get('f')) { folio.value = q.get('f').toUpperCase(); tel.focus(); }
 
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const fecha = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? esc(iso) : d.toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: iso.length > 10 ? 'short' : undefined }); };
+  // las fechas sin hora (promesa, garantía) se leen como del día local: sin esto salen un día antes
+  const fecha = (iso) => {
+    if (!iso) return '';
+    const conHora = iso.length > 10;
+    const d = new Date(conHora ? iso : iso + 'T00:00:00');
+    return isNaN(d) ? esc(iso) : d.toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: conHora ? 'short' : undefined });
+  };
+  const dinero = (n) => Number(n).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
+
+  // Recibido → En reparación → Listo → Entregado (una orden cancelada no lleva barra)
+  const PASOS = ['Recibido', 'En reparación', 'Listo', 'Entregado'];
+  const NIVEL = { 'Recibida': 0, 'En reparación': 1, 'Lista para entrega': 2, 'Entregada': 3 };
+  const barra = (estado) => estado in NIVEL
+    ? `<div class="barra">${PASOS.map((p, i) => `<div class="${i <= NIVEL[estado] ? 'hecho' : ''}">${p}</div>`).join('')}</div>` : '';
+
+  const detalle = (o) => {
+    const textos = [['Falla que reportaste', o.fallaReportada], ['Lo que dejaste con tu equipo', o.accesorios], ['Diagnóstico', o.diagnostico]]
+      .filter(([, v]) => v).map(([t, v]) => `<p class="texto"><small>${t}</small>${esc(v)}</p>`).join('');
+    return textos ? `<div class="tarjeta">${textos}</div>` : '';
+  };
+
+  const importes = (o) => {
+    if (o.total == null && o.anticipo == null) return '';
+    const filas = [];
+    if (o.total != null) filas.push(`<dt>Total de la reparación</dt><dd>${dinero(o.total)}</dd>`);
+    if (o.anticipo != null) filas.push(`<dt>Anticipo que dejaste</dt><dd>${dinero(o.anticipo)}</dd>`);
+    if (o.saldo != null) filas.push(`<dt class="fuerte">Por pagar</dt><dd class="fuerte">${dinero(o.saldo)}</dd>`);
+    return `<div class="tarjeta"><h2>Importes</h2><dl class="importes">${filas.join('')}</dl>
+      ${o.cotizacionPendiente ? '<p class="aviso">Este precio espera tu autorización: comunícate con tu sucursal.</p>' : ''}</div>`;
+  };
+
+  const rutaFoto = (o, telefono, id) => `/api/publico/ordenes-servicio/${encodeURIComponent(o.folio)}/fotos/${id}?telefono=${encodeURIComponent(telefono)}`;
+  const fotos = (o, telefono) => !(o.fotos || []).length ? '' : `<div class="tarjeta"><h2>Fotos de tu equipo</h2><div class="fotos">${o.fotos.map(x => `
+      <figure><img src="${esc(rutaFoto(o, telefono, x.idfoto))}" alt="${esc(x.descripcion || 'Foto de tu equipo')}" loading="lazy">
+      ${x.descripcion ? `<figcaption>${esc(x.descripcion)}</figcaption>` : ''}</figure>`).join('')}</div></div>`;
+
+  const sucursal = (o) => !o.sucursalTelefono && !o.sucursalDireccion ? '' : `<div class="tarjeta"><h2>Sucursal ${esc(o.sucursal)}</h2>
+      ${o.sucursalDireccion ? `<p class="texto">${esc(o.sucursalDireccion)}</p>` : ''}
+      ${o.sucursalTelefono ? `<a class="boton" href="tel:${esc(o.sucursalTelefono.replace(/[^\d+]/g, ''))}">Llamar al ${esc(o.sucursalTelefono)}</a>` : ''}</div>`;
+
+  // Tocar una foto la muestra grande
+  res.addEventListener('click', (e) => {
+    const img = e.target.closest('.fotos img');
+    if (!img) return;
+    const v = document.createElement('div');
+    v.className = 'visor';
+    v.innerHTML = `<img src="${esc(img.getAttribute('src'))}" alt="${esc(img.alt)}"><p>${esc(img.alt)} · toca para cerrar</p>`;
+    v.onclick = () => v.remove();
+    document.body.appendChild(v);
+  });
 
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
     err.textContent = ''; res.hidden = true;
     const boton = f.querySelector('button'); boton.disabled = true; boton.textContent = 'Buscando…';
     try {
-      const r = await fetch('/api/publico/ordenes-servicio/' + encodeURIComponent(folio.value.trim().toUpperCase()) + '?telefono=' + encodeURIComponent(tel.value.trim()));
-      if (!r.ok) throw new Error(r.status === 404 ? 'No encontramos una orden con ese folio y teléfono.' : 'No se pudo consultar. Intenta de nuevo en un momento.');
+      const telefono = tel.value.trim();
+      const r = await fetch('/api/publico/ordenes-servicio/' + encodeURIComponent(folio.value.trim().toUpperCase()) + '?telefono=' + encodeURIComponent(telefono));
+      if (!r.ok) throw new Error(r.status === 404 ? 'No encontramos una orden con ese folio y teléfono.'
+        : r.status === 429 ? 'Hubo demasiados intentos. Espera un rato e inténtalo de nuevo, o comunícate con tu sucursal.'
+        : 'No se pudo consultar. Intenta de nuevo en un momento.');
       const o = (await r.json()).data;
       const clase = o.estado === 'Lista para entrega' ? 'lista' : (o.estado === 'Cancelada' ? 'cancelada' : '');
       const promesa = o.fechaPromesaHora ? fecha(o.fechaPromesaHora) : (o.fechaPromesa ? fecha(o.fechaPromesa) : '');
@@ -71,6 +141,7 @@
         <div class="tarjeta">
           <span class="estado ${clase}">${esc(o.estado)}</span>
           <p class="mensaje">${esc(o.mensaje)}</p>
+          ${barra(o.estado)}
           <dl>
             <dt>Folio</dt><dd>${esc(o.folio)}</dd>
             <dt>Equipo</dt><dd>${esc(o.equipo)}</dd>
@@ -83,7 +154,11 @@
             ${o.garantiaHasta ? `<dt>Garantía hasta</dt><dd>${fecha(o.garantiaHasta)}</dd>` : ''}
           </dl>
         </div>
-        <div class="tarjeta"><strong>Avance</strong><ol>${(o.avance || []).map(p => `<li>${esc(p.estado)}<small>${fecha(p.fecha)}</small></li>`).join('')}</ol></div>`;
+        ${importes(o)}
+        ${detalle(o)}
+        ${fotos(o, telefono)}
+        <div class="tarjeta"><strong>Avance</strong><ol>${(o.avance || []).map(p => `<li>${esc(p.estado)}<small>${fecha(p.fecha)}</small></li>`).join('')}</ol></div>
+        ${sucursal(o)}`;
       res.hidden = false;
     } catch (x) {
       err.textContent = x.message;

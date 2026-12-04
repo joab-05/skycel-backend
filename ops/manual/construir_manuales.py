@@ -421,6 +421,22 @@ Un cambio con **precio especial** (un producto que se entrega por menos de lo qu
 """
 
 # ───────────────────────────── Inventario ─────────────────────────────
+EDITAR_ARTICULOS = """### Editar un artículo (Editar artículos, administrador)
+En **Inventario › Editar artículos** se corrige un artículo ya registrado (equipo, accesorio, servicio o refacción) en la misma vista del alta, sin crear uno nuevo.
+1. Escanea la etiqueta o escribe el **código** y pulsa **Enter**. Un equipo se busca por su **IMEI o serie**.
+2. En **Datos del artículo** corrige código, categorías, descripción, color o garantía; **Quedará como** muestra el nombre final. Esto cambia en **todas las sucursales**. La categoría nueva debe ser del mismo tipo (un accesorio no se vuelve refacción).
+3. En **Datos por sucursal** elige en **Aplicar en** si el cambio va a **todas las sucursales** o solo a una, y corrige precio de venta, precio de compra, proveedor, sección o stock mínimo. La sección solo se cambia eligiendo una sucursal. La tabla **Cómo está hoy** muestra lo que tiene cada una.
+4. Con **Aplicar también a los otros colores del modelo** el cambio llega a todos los colores; el color y el código de cada uno no se tocan.
+5. Pulsa **Guardar cambios**, revisa la lista de lo que va a cambiar y confirma.
+
+**Códigos que comparten ficha.** A veces varios códigos quedaron registrados como un mismo artículo (por ejemplo, la batería de tres modelos): comparten nombre, categoría, color y garantía. Al buscar uno, la pantalla avisa **Comparte ficha con…** y en **Aplicar a** eliges:
+- **Solo el código que buscaste** (así viene): precio, costo, proveedor, sección y mínimo cambian solo en él. Si además cambias su nombre, categoría, color o garantía, queda marcado **Separar este código en su propia ficha**.
+- **Los códigos de la ficha**: el cambio, también el de precios, llega a todos.
+
+Para **corregir una ficha mal compartida**, busca un código, marca **Separar** (o cambia su descripción), revisa que **Quedará como** sea un nombre que no tenga otro artículo y guarda. Se lleva sus existencias, ventas e historial. Repite con los demás; el último que quede ya no comparte y se corrige como cualquiera. Los descuentos y promociones puestos a la ficha original no pasan a la nueva.
+
+Solo se guarda lo que modificas. Cuando las sucursales tienen valores distintos el campo sale vacío con la palabra **Varía**: si lo dejas vacío, cada una conserva el suyo. Si algo no se puede (por ejemplo, un código que ya usa otro artículo), no cambia nada. **Si cambias el código, las etiquetas ya impresas dejan de servir.** En un equipo, el IMEI y la condición son de la unidad que buscaste; el precio y el costo cambian en las unidades **disponibles** del modelo, y el mínimo se pone en **Equipos**."""
+
 INVENTARIO_JS = """## Inventario
 
 Muestra los productos de **tu tienda**: existencia, precio y el mínimo que conviene tener.
@@ -432,11 +448,13 @@ Cada producto con su nombre, código, existencia y precios (el costo y el provee
 @@L - **①** **Buscador** por nombre o código.
 @@L - **②** **Filtros** de categoría y de existencias. Por omisión la lista dice **Con stock** y no muestra lo agotado; elige **Sin Stock** o **Todos** para verlo.
 @@L - **③** **Nuevo producto** (administrador).
-@@L - **④** **Acciones de cada renglón:** copiar el código, imprimir etiquetas, editar, **+** entrada, **−** salida e historial de cambios.
+@@L - **④** **Acciones de cada renglón:** copiar el código, imprimir etiquetas, **+** entrada, **−** salida e historial de cambios. Los datos de un artículo se corrigen en **Editar artículos**.
 @@L - **⑤** **La existencia:** verde es normal, amarillo está baja y rojo se agotó.
 
 ### Inventario general: dónde hay cada artículo
-Son **dos vistas separadas** en el menú: **Inventario** (la tienda de esta computadora: ver, editar, entradas y salidas) e **Inventario general** (todas las tiendas y la bodega). En el general escribe el nombre, el código o el IMEI y la tabla muestra en qué sucursales hay y cuánto. Con **Solicitar traspaso** (en las demás tiendas) eliges la cantidad y la solicitud le llega a esa tienda. Necesita conexión. Junto al buscador, la lista **Accesorios y equipos** deja ver **solo accesorios**, **solo refacciones** (las piezas del taller) o **solo equipos**.
+Son **dos vistas separadas** en el menú: **Inventario** (la tienda de esta computadora: ver, entradas y salidas) e **Inventario general** (todas las tiendas y la bodega). En el general escribe el nombre, el código o el IMEI y la tabla muestra en qué sucursales hay y cuánto. Con **Solicitar traspaso** (en las demás tiendas) eliges la cantidad y la solicitud le llega a esa tienda. Necesita conexión. Junto al buscador, la lista **Accesorios y equipos** deja ver **solo accesorios**, **solo refacciones** (las piezas del taller) o **solo equipos**.
+
+En cada fila, el botón de copiar deja el **código** listo para pegarlo. Un **equipo** no tiene código: con **Ver IMEI** salen los IMEI o series disponibles en esa tienda, para copiar uno (el icono, o **Ctrl+C**) o **Copiar todos**.
 
 Un **administrador** también puede corregir las existencias de un accesorio en cualquiera de esas tiendas (la propia incluida), sin tenerla configurada en su equipo: en la fila de la tienda están los botones **+** (entrada) y **−** (salida); se pide el motivo, como siempre, y al terminar la búsqueda se repite para ver la existencia nueva. Los equipos (celulares y tablets) se siguen manejando por IMEI en **Equipos**.
 @@IMG general.png | El inventario general: dónde hay un artículo en todas las tiendas y la bodega.@@
@@ -458,11 +476,11 @@ Las piezas para reparar equipos (pantallas, baterías, tapas…) son de un tipo 
 Cualquier empleado puede imprimir las etiquetas de un **accesorio**: en la columna **Acciones** pulsa la **impresora**, escribe cuántas etiquetas (por omisión, la existencia) y pulsa **Imprimir**. La etiqueta lleva el nombre, el **código de barras**, el código (en negritas y grande, para encontrar el artículo de un vistazo) y el precio. En una etiqueta baja, como una de 30 × 14 mm, el nombre se omite para dejarle lugar al código y, si el código es largo, también el precio. **Un código largo con letras no cabe en una etiqueta chica:** en una de 30 mm, más de 11 caracteres dejan las barras tan finas que el lector no las reconoce; por eso conviene que los códigos de los artículos con etiqueta tengan **11 caracteres o menos** (los códigos que son solo números, como los de barras de fábrica, sí caben hasta 15 dígitos). La impresora y el tamaño del papel se configuran en **Configuración › Etiquetas** (ver «Configuración»).
 
 ### Secciones del local
-Las **secciones** son los lugares donde se acomoda la mercancía (vitrina, mostrador, bodega…). Con ellas se hace el inventario físico. El administrador las crea, renombra, vacía hacia otra y elimina en **Inventario › Catálogos › Secciones**. A cada artículo se le asigna su sección al **editarlo** (en **Inventario** para accesorios, en **Equipos** para equipos).
+Las **secciones** son los lugares donde se acomoda la mercancía (vitrina, mostrador, bodega…). Con ellas se hace el inventario físico. El administrador las crea, renombra, vacía hacia otra y elimina en **Inventario › Catálogos › Secciones**. A cada artículo se le asigna su sección en **Editar artículos** (accesorios) o en **Equipos** (equipos).
 
 ### Cambiar precios y existencia
-- Solo un **administrador** edita los datos de un producto (código, nombre, precios, mínimo, proveedor, color, garantía). Al cambiar el código o el nombre se corrige en todas las sucursales y documentos.
-- **Los precios son generales**: al guardar, la casilla **Aplicar el precio en todas las sucursales y en la bodega** viene marcada, así que el nuevo precio llega a todas las tiendas (también a los **servicios**). Si la quitas, solo cambia en la sucursal que estás viendo. El costo solo se cambia en las demás sucursales si tú lo modificaste.
+- Los datos de un producto (código, nombre, precios, mínimo, proveedor, color, garantía) los corrige un **administrador** en **Editar artículos** (abajo). Al cambiar el código o el nombre se corrige en todas las sucursales y documentos.
+- **Los precios son generales**: en **Editar artículos** viene elegido **Todas las sucursales** (y en **Precios** el cambio llega a todas), también para los **servicios**.
 - Un **encargado** o administrador puede ajustar la existencia de un **accesorio**. **Siempre se pide el motivo** (robo, daño, error de captura…). Si lo hace un encargado, a los administradores les llega un aviso.
 - Los **equipos** no se ajustan por cantidad: cada uno tiene su IMEI, y su existencia cambia con una compra, venta, traspaso o inventario físico.
 - Un encargado o administrador puede marcar un producto como **rezagado** si no se mueve.
@@ -482,21 +500,7 @@ Con **Juntar colores** (marcado al entrar) cada renglón es un **modelo**: la co
 3. El precio llega a **todas las sucursales y a la bodega** (las existencias y los equipos disponibles). Las ventas ya hechas no cambian.
 4. **Descuento o liquidación**: pon un descuento (porcentaje o monto fijo) a los artículos elegidos, **hasta que lo quites**, **hasta una fecha** o **entre dos fechas**. Se aplica solo al cobrar y la columna **Descuento vigente** lo muestra. **Quitar descuento** lo desactiva.
 
-### Editar un artículo (Editar artículos, administrador)
-En **Inventario › Editar artículos** se corrige un artículo ya registrado (equipo, accesorio, servicio o refacción) en la misma vista del alta, sin crear uno nuevo.
-1. Escanea la etiqueta o escribe el **código** y pulsa **Enter**. Un equipo se busca por su **IMEI o serie**.
-2. En **Datos del artículo** corrige código, categorías, descripción, color o garantía; **Quedará como** muestra el nombre final. Esto cambia en **todas las sucursales**. La categoría nueva debe ser del mismo tipo (un accesorio no se vuelve refacción).
-3. En **Datos por sucursal** elige en **Aplicar en** si el cambio va a **todas las sucursales** o solo a una, y corrige precio de venta, precio de compra, proveedor, sección o stock mínimo. La sección solo se cambia eligiendo una sucursal. La tabla **Cómo está hoy** muestra lo que tiene cada una.
-4. Con **Aplicar también a los otros colores del modelo** el cambio llega a todos los colores; el color y el código de cada uno no se tocan.
-5. Pulsa **Guardar cambios**, revisa la lista de lo que va a cambiar y confirma.
-
-**Códigos que comparten ficha.** A veces varios códigos quedaron registrados como un mismo artículo (por ejemplo, la batería de tres modelos): comparten nombre, categoría, color y garantía. Al buscar uno, la pantalla avisa **Comparte ficha con…** y en **Aplicar a** eliges:
-- **Solo el código que buscaste** (así viene): precio, costo, proveedor, sección y mínimo cambian solo en él. Si además cambias su nombre, categoría, color o garantía, queda marcado **Separar este código en su propia ficha**.
-- **Los códigos de la ficha**: el cambio, también el de precios, llega a todos.
-
-Para **corregir una ficha mal compartida**, busca un código, marca **Separar** (o cambia su descripción), revisa que **Quedará como** sea un nombre que no tenga otro artículo y guarda. Se lleva sus existencias, ventas e historial. Repite con los demás; el último que quede ya no comparte y se corrige como cualquiera. Los descuentos y promociones puestos a la ficha original no pasan a la nueva.
-
-Solo se guarda lo que modificas. Cuando las sucursales tienen valores distintos el campo sale vacío con la palabra **Varía**: si lo dejas vacío, cada una conserva el suyo. Si algo no se puede (por ejemplo, un código que ya usa otro artículo), no cambia nada. **Si cambias el código, las etiquetas ya impresas dejan de servir.** En un equipo, el IMEI y la condición son de la unidad que buscaste; el precio y el costo cambian en las unidades **disponibles** del modelo, y el mínimo se pone en **Equipos**.
+{editar}
 
 ### Ajustar existencias de una sucursal (Ajuste de existencias, administrador)
 En **Inventario › Ajuste de existencias** se descuenta mercancía dañada u obsoleta, se incrementa o se marca como rezagada una **lista** de artículos de la sucursal que elijas. Sirve para accesorios y refacciones, y para equipos por su IMEI.
@@ -541,7 +545,7 @@ Muestra los productos de **tu tienda**: existencia, precio y el mínimo que conv
 @@WL - **④** **Un producto:** su código, categoría, precio y existencias. Tócalo para ver su detalle.
 
 ### Qué muestra
-Cada producto con su nombre, código, existencia y precios (el costo y el proveedor solo los ve un administrador). Los de **poca existencia** aparecen marcados y el menú dice cuántos son. Los **servicios** no tienen existencia: muestran **∞**. Con **En todas las tiendas** buscas un artículo (por nombre, código o IMEI) en las demás sucursales y ves dónde hay (ahí también eliges **Solo accesorios**, **Solo refacciones** o **Solo equipos**); con **Pedir traspaso** le mandas la solicitud a esa tienda. **Exportar** lo saca a Excel.
+Cada producto con su nombre, código, existencia y precios (el costo y el proveedor solo los ve un administrador). Los de **poca existencia** aparecen marcados y el menú dice cuántos son. Los **servicios** no tienen existencia: muestran **∞**. Con **En todas las tiendas** buscas un artículo (por nombre, código o IMEI) en las demás sucursales y ves dónde hay (ahí también eliges **Solo accesorios**, **Solo refacciones** o **Solo equipos**); con **Pedir traspaso** le mandas la solicitud a esa tienda. En el mismo resultado, **Copiar código** deja el código listo para pegarlo y, en un equipo, **Ver IMEI** muestra los IMEI disponibles para copiarlos.
 
 @@WEB web-inventario-general.png | Con «En todas las tiendas» se busca en las demás sucursales; el filtro deja ver solo accesorios, solo refacciones o solo equipos.@@
 @@WL - **①** **Buscador:** nombre, código o IMEI del artículo.
@@ -557,15 +561,20 @@ Las piezas para reparar equipos (pantallas, baterías, tapas…) son de un tipo 
 3. Captura precios y existencia. Los **equipos** no llevan código: se registran con su **IMEI** (uno por línea) y se ven en **Equipos**.
 
 ### Cambiar precios y existencia
-- Solo un **administrador** edita los datos y los precios de un producto.
-- **Los precios son generales**: al guardar los precios, la casilla **Aplicar el precio de venta en todas las sucursales y en la bodega** viene marcada, así que el cambio llega a todas las tiendas (accesorios y servicios). Si la quitas, solo cambia en esa sucursal. El costo solo se cambia en las demás sucursales si tú lo modificaste.
+- Los datos y los precios de un producto los corrige un **administrador** en **Editar artículos** (abajo); también se llega con el botón **Editar artículo** del detalle del producto.
+- **Los precios son generales**: en **Editar artículos** viene elegido **Todas las sucursales**, también para los **servicios**.
 - Un **encargado** o administrador puede ajustar la existencia de un **accesorio**. **Siempre se pide el motivo** (robo, daño, error de captura…). Si lo hace un encargado, a los administradores les llega un aviso.
 - Los **equipos** no se ajustan por cantidad: cada uno tiene su IMEI, y su existencia cambia con una compra, venta, traspaso o inventario físico.
 - Un encargado o administrador puede marcar un producto como **rezagado** si no se mueve.
 
+{editar}
+
 ### Movimientos
-**Movimientos** muestra el historial de cada cambio de existencia (ventas, devoluciones, traspasos, ajustes), con la fecha y quién lo hizo.
+En el detalle de un producto se ven sus **movimientos** de los últimos 30 días (ventas, devoluciones, traspasos, ajustes), con la fecha y quién lo hizo. El historial completo de la sucursal está en JSystem.
 """
+
+INVENTARIO_JS = INVENTARIO_JS.replace("{editar}", EDITAR_ARTICULOS)
+INVENTARIO_WEB = INVENTARIO_WEB.replace("{editar}", EDITAR_ARTICULOS)
 
 # ───────────────────────────── Equipos ─────────────────────────────
 EQUIPOS = """## Equipos
@@ -988,6 +997,8 @@ En cualquier orden pulsa **Avisar por WhatsApp**. El sistema escribe el mensaje 
 - **Recordatorio de recoger** y **Gracias y garantía** al entregar.
 
 Cada aviso queda anotado en la **bitácora** de la orden (qué se avisó y quién lo hizo). El teléfono del cliente debe tener 10 dígitos; si no, corrígelo en **Clientes**. El cliente también puede seguir su reparación solo, con el QR del comprobante o en la página de seguimiento, con su folio y los últimos 4 dígitos de su teléfono.
+
+**Qué ve el cliente en su seguimiento:** el avance (recibido, en reparación, listo, entregado), las fechas, el total, su anticipo y lo que le falta por pagar, la falla que reportó y los accesorios que dejó, el **diagnóstico** del técnico, las **fotos** del equipo y el teléfono y domicilio de la sucursal (se capturan en **Configuración › Sucursales**). No ve el nombre de los empleados, el código de desbloqueo, las refacciones, los costos ni las observaciones internas. Como el diagnóstico y las fotos **los ve el cliente**, hay que escribirlos y tomarlas pensando en eso. Si alguien falla **10 veces** con el mismo folio, la consulta de ese folio se bloquea durante una hora.
 
 ### Autorización del cliente al precio
 Para que no haya sorpresas al cobrar, el costo se **cotiza y el cliente lo autoriza**:
