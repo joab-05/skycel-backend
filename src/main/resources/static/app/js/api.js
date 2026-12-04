@@ -73,14 +73,15 @@ class ApiError extends Error {
   }
 }
 
-async function api(method, ruta, cuerpo) {
+/** {@code espera}: milisegundos antes de darlo por perdido; las operaciones sobre muchos renglones piden más. */
+async function api(method, ruta, cuerpo, espera = 10000) {
   const s = Sesion.obtener();
   const headers = { 'Content-Type': 'application/json' };
   if (s && s.token) headers['Authorization'] = 'Bearer ' + s.token;
 
   let res;
   try {
-    const controlador = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined;
+    const controlador = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(espera) : undefined;
     res = await fetch(ruta, {
       method,
       headers,

@@ -1031,3 +1031,87 @@ input.moneda { padding-left: 28px; background-repeat: no-repeat; background-posi
 .rs-fecha { font-size: 12.5px; color: var(--gris); }
 .rs-texto strong { display: block; font-size: 15px; }
 .rs-texto .ayuda { margin: 2px 0 0; }
+
+/* Ventana encima de la pantalla (en el celular sube desde abajo) */
+.ventana-fondo { position: fixed; inset: 0; z-index: 1000; background: rgba(15,23,42,.55); display: flex; align-items: flex-end; justify-content: center; }
+.ventana { background: white; width: 100%; max-width: 640px; max-height: 92vh; max-height: 92dvh; display: flex; flex-direction: column; border-radius: 16px 16px 0 0; box-shadow: 0 18px 50px rgba(15,23,42,.35); }
+.ventana-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--borde); }
+.ventana-cab h2 { margin: 0; font-size: 17px; }
+.ventana-x { border: 0; background: transparent; width: 40px; height: 40px; cursor: pointer; color: var(--gris); display: flex; align-items: center; justify-content: center; }
+.ventana-cuerpo { padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; }
+.ventana-tabla { max-height: 32vh; overflow: auto; margin-top: 12px; }
+.ventana-tabla .tabla-simple { margin: 0; }
+@media (min-width: 720px) { .ventana-fondo { align-items: center; padding: 20px; } .ventana { border-radius: 16px; } }
+.aviso-ambar { color: #b45309; font-weight: 700; font-size: 13px; margin-top: 6px; }
+
+/* Barra de acciones siempre a la mano (como los botones de arriba de JSystem) */
+.barra-acciones { position: sticky; bottom: calc(96px + env(safe-area-inset-bottom, 0px)); z-index: 5; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin: 12px 0; padding: 10px 14px; background: white; border: 1px solid var(--borde); border-radius: 14px; box-shadow: 0 8px 22px rgba(15,23,42,.18); }
+.barra-acciones .ba-texto { font-size: 13px; font-weight: 700; }
+.barra-acciones .ba-botones { display: flex; flex-wrap: wrap; gap: 8px; }
+.barra-acciones .btn { width: auto; margin: 0; }
+.barra-acciones .ba-corto { display: none; }
+@media (min-width: 900px) { .barra-acciones { bottom: 16px; } }
+/* Celular: los botones en una sola fila para no tapar la lista */
+@media (max-width: 599px) {
+  .barra-acciones { padding: 8px; gap: 6px; }
+  .barra-acciones .ba-botones { width: 100%; flex-wrap: nowrap; gap: 6px; }
+  .barra-acciones .ba-botones .btn { flex: 1 1 0; min-width: 0; padding: 6px 4px; font-size: 12.5px; line-height: 1.2; }
+  .barra-acciones .ba-botones .btn .ic, .barra-acciones .ba-largo { display: none; }
+  .barra-acciones .ba-corto { display: inline; }
+}
+
+/* Precios */
+.pr-filtros { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.pr-filtros input[type=search] { flex: 1 1 240px; width: auto; margin: 0; }
+.pr-filtros select { flex: 0 1 220px; width: auto; margin: 0; }
+.pr-filtros .btn { width: auto; margin: 0; }
+.pr-tabla .num { text-align: right; }
+.pr-tabla .pr-color { white-space: normal; min-width: 120px; font-size: 13px; }
+.pr-tabla tr.marcado td, .aj-tabla tr.marcado td { background: #e0f2fe; }
+.pr-desc { color: #b45309; font-weight: 700; }
+.pr-todos-movil { margin: 4px 2px 8px; }
+label.pr-ficha { display: flex; align-items: flex-start; gap: 10px; background: white; border: 1px solid var(--borde); border-radius: var(--radio); padding: 10px 12px; margin: 0 0 8px; cursor: pointer; color: var(--texto); font-weight: 500; }
+label.pr-ficha.marcado { border-color: var(--azul); background: #f0f9ff; }
+.pr-ficha .pr-datos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pr-ficha .pr-datos small { font-size: 12px; color: var(--gris); }
+.pr-ficha .pr-datos small.pr-desc { color: #b45309; }
+.pr-monto { font-weight: 800; white-space: nowrap; }
+.pr-opciones { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 4px 0 8px; }
+
+/* Ajuste de existencias */
+.aj-arriba { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 12px; }
+.aj-arriba label { margin-top: 6px; }
+.aj-capturas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 12px; }
+@media (min-width: 900px) {
+  .aj-arriba { grid-template-columns: 1fr 1.1fr 1fr 1.6fr; }
+  .aj-capturas { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+.aj-capturas h2 { margin-top: 0; }
+.aj-capturas .fila { flex-wrap: wrap; align-items: center; }
+.aj-capturas .fila input { flex: 1 1 180px; margin: 0; }
+.aj-capturas .fila input.aj-cantidad { flex: 0 0 110px; }
+.aj-capturas .fila .aj-boton { flex: 0 0 auto; width: auto; margin: 0; }
+.aj-lectura { font-size: 13px; font-weight: 700; color: #059669; min-height: 36px; margin-top: 6px; }
+.aj-lectura.mal, .aj-tabla .aj-queda.mal { color: #dc2626; font-weight: 800; }
+.aj-tabla { margin: 0; }
+.aj-tabla .num { text-align: right; }
+.aj-tabla input.aj-n { width: 90px; margin: 0; padding: 7px 8px; text-align: right; }
+.aj-tabla .aj-quitar { text-align: right; width: 44px; }
+@media (max-width: 699px) {
+  .aj-tabla thead { display: none; }
+  .aj-tabla, .aj-tabla tbody { display: block; }
+  .aj-tabla tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 10px; position: relative; padding: 10px 0; border-bottom: 1px solid var(--borde); }
+  .aj-tabla td { display: block; border: 0; padding: 2px 0; text-align: left; overflow-wrap: anywhere; }
+  .aj-tabla tr.marcado { background: #e0f2fe; border-radius: 8px; padding-left: 6px; }
+  .aj-tabla tr.marcado td { background: transparent; }
+  .aj-tabla .num { text-align: left; }
+  .aj-tabla td[data-t]::before { content: attr(data-t) ': '; color: var(--gris); font-size: 12px; font-weight: 600; }
+  .aj-tabla td.aj-nombre { grid-column: 1 / -1; font-weight: 700; padding-right: 44px; }
+  .aj-tabla td.aj-quitar { position: absolute; top: 6px; right: 0; }
+}
+.aj-opcion { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; background: white; border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; margin: 8px 0 0; cursor: pointer; font: inherit; color: var(--texto); }
+label.aj-opcion.marca { flex-direction: row; align-items: center; gap: 10px; font-weight: 500; }
+.aj-opcion.marca span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.aj-opcion small { color: var(--gris); font-size: 12px; }
+.aj-opcion:hover, .aj-opcion:focus { border-color: var(--azul); }
+.aj-tabla .btn-quitar { background: transparent; border: 0; color: #dc2626; width: 40px; height: 40px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }

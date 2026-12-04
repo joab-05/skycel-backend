@@ -71,6 +71,31 @@ function mostrarMensaje(contenedor, texto, tipo) {
   if (tipo !== 'error') mensajeTimeout = setTimeout(() => { div.innerHTML = ''; }, 4000);
 }
 
+/**
+ * Ventana encima de la pantalla (la web no tiene otra forma de preguntar varias cosas a la vez). Devuelve el elemento del
+ * cuerpo y la función para cerrarla; se cierra con la ✕, con Escape o al cambiar de pantalla, nunca por tocar afuera.
+ */
+function abrirVentana(titulo, html, alCerrar) {
+  const fondo = document.createElement('div');
+  fondo.className = 'ventana-fondo';
+  fondo.innerHTML = `<div class="ventana" role="dialog" aria-modal="true">
+    <div class="ventana-cab"><h2>${escapar(titulo)}</h2><button type="button" class="ventana-x" title="Cerrar">${ic('x')}</button></div>
+    <div class="ventana-cuerpo">${html}</div></div>`;
+  document.body.appendChild(fondo);
+  const tecla = (e) => { if (e.key === 'Escape') cerrar(); };
+  const cerrar = () => {
+    if (!fondo.isConnected) return;
+    fondo.remove();
+    document.removeEventListener('keydown', tecla);
+    window.removeEventListener('hashchange', cerrar);
+    if (alCerrar) alCerrar();
+  };
+  fondo.querySelector('.ventana-x').onclick = cerrar;
+  document.addEventListener('keydown', tecla);
+  window.addEventListener('hashchange', cerrar);
+  return { cuerpo: fondo.querySelector('.ventana-cuerpo'), cerrar, abierta: () => fondo.isConnected };
+}
+
 // ── Encabezado / barra de conexión ───────────────────────────────────────────
 
 function actualizarBarraConexion() {
@@ -210,8 +235,10 @@ function itemsMenu(s, pend, err, bajoStock) {
   if (vendeOInventaria) items.push({ h: '#/rastreo', i: ic('route'), t: 'Rastreo de equipos', grupo: 'Inventario' });
   if (tiene('INVENTARIO_AJUSTAR')) items.push({ h: '#/mermas', i: ic('triangle-alert'), t: 'Control de mermas', grupo: 'Inventario' });
   if (tiene('TRASPASOS') && (s.rol !== 'TECNICO' || s.tecnicoEncargado)) items.push({ h: '#/traspasos', i: ic('truck'), t: 'Traspasos', grupo: 'Inventario' });
+  if (puedeAjustarExistencias()) items.push({ h: '#/ajuste-existencias', i: ic('clipboard-list'), t: 'Ajuste de existencias', grupo: 'Inventario' });
   if (puedeEditarArticulos()) items.push({ h: '#/editar-articulos', i: ic('clipboard-pen'), t: 'Editar artículos', grupo: 'Inventario' });
   if (tiene('CATALOGOS_EDITAR')) items.push({ h: '#/catalogos', i: ic('list'), t: 'Catálogos', grupo: 'Inventario' });
+  if (tiene('INVENTARIO_EDITAR')) items.push({ h: '#/precios', i: ic('badge-dollar-sign'), t: 'Precios', grupo: 'Finanzas' });
   if (tiene('DESCUENTOS')) items.push({ h: '#/descuentos', i: ic('tags'), t: 'Descuentos', grupo: 'Finanzas' });
   if (tiene('CAJA_MOVIMIENTOS')) items.push({ h: '#/caja', i: ic('receipt'), t: 'Caja', grupo: 'Finanzas' });
   if (tiene('COMPRAS')) items.push({ h: '#/compras', i: ic('shopping-bag'), t: 'Compras y cuentas por pagar', grupo: 'Finanzas' });
@@ -358,6 +385,8 @@ async function render() {
     if (ruta === 'compra' && param) return pantallaCompraDetalle(param);
     if (ruta === 'auditoria' && param) return pantallaAuditoria(param);
     if (ruta === 'descuentos') return pantallaDescuentos();
+    if (ruta === 'precios') return pantallaPrecios();
+    if (ruta === 'ajuste-existencias') return pantallaAjusteExistencias();
     if (ruta === 'garantias') return pantallaGarantias();
     if (ruta === 'garantia' && param) return pantallaGarantiaDetalle(param);
     if (ruta === 'reportes') return pantallaReportes();
@@ -3860,7 +3889,7 @@ async function cargarManual() {
 function temaDeRuta(ruta) {
   const mapa = {
     pos: 'Punto de Venta', equipos: 'Equipos', servicios: 'Corte de Servicios', permisos: 'Roles y permisos', caja: 'Caja', corte: 'Caja', devoluciones: 'Devoluciones', devolucion: 'Devoluciones',
-    inventario: 'Inventario', producto: 'Inventario', 'editar-articulos': 'Inventario', catalogos: 'Inventario', auditoria: 'Inventario',
+    inventario: 'Inventario', producto: 'Inventario', 'editar-articulos': 'Inventario', 'ajuste-existencias': 'Inventario', precios: 'Inventario', catalogos: 'Inventario', auditoria: 'Inventario',
     'inventario-fisico': 'Inventario físico', mermas: 'Control de mermas', rastreo: 'Rastreo de equipos', tareas: 'Tareas', traspasos: 'Traspasos', traspaso: 'Traspasos', 'traspaso-nuevo': 'Traspasos', faltantes: 'Traspasos',
     clientes: 'Clientes', cliente: 'Clientes', cxc: 'Cuentas por Cobrar', cuenta: 'Cuentas por Cobrar',
     garantias: 'Garantías', garantia: 'Garantías',
@@ -5221,7 +5250,8 @@ const DESCUENTO_DIA_NOMBRE = { LUN: 'Lunes', MAR: 'Martes', MIE: 'Miércoles', J
 
 function descripcionDescuento(r) {
   const partes = [];
-  partes.push(r.categoria || (r.tipoProducto ? DESCUENTO_TIPO_NOMBRE[r.tipoProducto] || r.tipoProducto : 'Todos los artículos'));
+  partes.push(r.idProductoMaster != null ? 'Un solo artículo'
+    : r.categoria || (r.tipoProducto ? DESCUENTO_TIPO_NOMBRE[r.tipoProducto] || r.tipoProducto : 'Todos los artículos'));
   if (r.codti) partes.push('en esta sucursal');
   if (Number(r.montoMinimo) > 0) partes.push(`desde ${formatoDinero(r.montoMinimo)}`);
   const cuando = r.aplicacion === 'DIAS_SEMANA' ? (r.diasSemana || []).map(d => DESCUENTO_DIA_NOMBRE[d] || d).join(', ')
@@ -5298,6 +5328,7 @@ async function dibujarFormularioDescuento(cont, tiendas, regla, alGuardar) {
       <h2 style="margin-top:0;">${editando ? 'Editar regla' : 'Nueva regla'}</h2>
       <label class="obligatorio">Nombre</label>
       <input id="df-nombre" maxlength="100" placeholder="Ej. Descuento de fin de semana" value="${editando ? escapar(regla.nombre) : ''}">
+      ${regla?.idProductoMaster != null ? '<div class="mensaje info">Esta regla es de <strong>un solo artículo</strong> y así se queda al guardar. Para ponerla a otro, hazlo desde Precios.</div>' : ''}
 
       <label>Categoría</label>
       <select id="df-cat">
@@ -5364,8 +5395,10 @@ async function dibujarFormularioDescuento(cont, tiendas, regla, alGuardar) {
   // elegir una categoría ya define el tipo de artículo: el tipo solo se usa cuando no hay categoría
   const selCat = document.getElementById('df-cat'), selTipo = document.getElementById('df-tipo');
   const alternarTipo = () => { selTipo.disabled = !!selCat.value; if (selCat.value) selTipo.value = ''; };
+  const deUnArticulo = regla?.idProductoMaster != null;
   selCat.onchange = alternarTipo;
   alternarTipo();
+  if (deUnArticulo) { selCat.disabled = true; selTipo.disabled = true; }
 
   let tipoDescuento = editando && regla.descuentoPorcentaje != null ? 'porciento' : 'fijo';
   let aplicacion = editando ? regla.aplicacion : 'SIEMPRE';
@@ -5396,6 +5429,7 @@ async function dibujarFormularioDescuento(cont, tiendas, regla, alGuardar) {
 
     const payload = {
       nombre,
+      idProductoMaster: regla?.idProductoMaster ?? null,   // sin esto, al editar se volvería de todos los artículos
       tipoProducto: document.getElementById('df-tipo').value || null,
       idCategoria: document.getElementById('df-cat').value ? Number(document.getElementById('df-cat').value) : null,
       codti: document.getElementById('df-tienda').value ? Number(document.getElementById('df-tienda').value) : null,

@@ -275,10 +275,20 @@ Las piezas para reparar equipos (pantallas, baterías, tapas…) son de un tipo 
 
 ### Cambiar precios y existencia
 - Los datos y los precios de un producto los corrige un **administrador** en **Editar artículos** (abajo); también se llega con el botón **Editar artículo** del detalle del producto.
-- **Los precios son generales**: en **Editar artículos** viene elegido **Todas las sucursales**, también para los **servicios**.
+- **Los precios son generales**: en **Editar artículos** viene elegido **Todas las sucursales** (y en **Precios** el cambio llega a todas), también para los **servicios**.
 - Un **encargado** o administrador puede ajustar la existencia de un **accesorio**. **Siempre se pide el motivo** (robo, daño, error de captura…). Si lo hace un encargado, a los administradores les llega un aviso.
 - Los **equipos** no se ajustan por cantidad: cada uno tiene su IMEI, y su existencia cambia con una compra, venta, traspaso o inventario físico.
 - Un encargado o administrador puede marcar un producto como **rezagado** si no se mueve.
+
+### Cambiar precios de varios artículos (Precios, administrador)
+En **Finanzas › Precios** el administrador ve **todos los artículos** (accesorios, servicios y equipos) con su precio actual, su costo y su existencia. Busca por nombre, categoría o color y filtra por tipo.
+
+Con **Juntar colores** (marcado al entrar) cada renglón es un **modelo**: la columna **Color** dice qué colores tiene y la existencia es la suma de todos. Al cambiar el precio o poner un descuento, llega a **todos sus colores**; para tocar un solo color, quita la marca. Si los colores tenían precios distintos y pones un precio nuevo, el sistema te avisa antes de igualarlos. Las existencias y los códigos de las etiquetas siguen siendo por color.
+
+1. Marca la casilla de uno o varios renglones (en computadora, con **Shift** marcas un tramo; la casilla del encabezado marca todos los que se ven). Los botones quedan siempre abajo (en el celular dicen **Cambiar precio**, **Descuento** y **Quitar**). Si al buscar o filtrar un renglón marcado deja de verse, se desmarca.
+2. **Cambiar precio**: escribe un precio nuevo para todos, o sube o baja un **porcentaje** o una **cantidad en pesos**; puedes **redondear** (al peso, a $5 o a $10). Antes de aplicar ves cómo queda cada artículo y el sistema avisa si alguno quedaría **por debajo de su costo**.
+3. El precio llega a **todas las sucursales y a la bodega** (las existencias y los equipos disponibles). Las ventas ya hechas no cambian.
+4. **Descuento o liquidación**: pon un descuento (porcentaje o monto fijo) a los artículos elegidos, **hasta que lo quites**, **hasta una fecha** o **entre dos fechas**. Se aplica solo al cobrar y la columna **Descuento vigente** lo muestra. **Quitar descuento** lo desactiva.
 
 ### Editar un artículo (Editar artículos, administrador)
 En **Inventario › Editar artículos** se corrige un artículo ya registrado (equipo, accesorio, servicio o refacción) en la misma vista del alta, sin crear uno nuevo.
@@ -295,6 +305,20 @@ En **Inventario › Editar artículos** se corrige un artículo ya registrado (e
 Para **corregir una ficha mal compartida**, busca un código, marca **Separar** (o cambia su descripción), revisa que **Quedará como** sea un nombre que no tenga otro artículo y guarda. Se lleva sus existencias, ventas e historial. Repite con los demás; el último que quede ya no comparte y se corrige como cualquiera. Los descuentos y promociones puestos a la ficha original no pasan a la nueva.
 
 Solo se guarda lo que modificas. Cuando las sucursales tienen valores distintos el campo sale vacío con la palabra **Varía**: si lo dejas vacío, cada una conserva el suyo. Si algo no se puede (por ejemplo, un código que ya usa otro artículo), no cambia nada. **Si cambias el código, las etiquetas ya impresas dejan de servir.** En un equipo, el IMEI y la condición son de la unidad que buscaste; el precio y el costo cambian en las unidades **disponibles** del modelo, y el mínimo se pone en **Equipos**.
+
+### Ajustar existencias de una sucursal (Ajuste de existencias, administrador)
+En **Inventario › Ajuste de existencias** se descuenta mercancía dañada u obsoleta, se incrementa o se marca como rezagada una **lista** de artículos de la sucursal que elijas. Sirve para accesorios y refacciones, y para equipos por su IMEI.
+1. Elige la **Sucursal** y **Qué hacer**: descontar, incrementar, marcar como rezagada o quitar la marca.
+2. Para descontar o incrementar elige el **Motivo** (con **Otro** hay que explicar en **Notas**).
+3. Arma la lista. En **Escaneando** (con lector de código de barras, o escribiendo el código y pulsando **Enter**), cada lectura suma **1** pieza; si el código no existe en esa tienda suena un aviso. En **Por cantidad**, escribe el código o el nombre, pon la cantidad y pulsa **Agregar**.
+4. Revisa la lista: la cantidad se puede corregir escribiendo encima, **Quedará** muestra cómo queda la existencia y con la **✕** se quita un renglón.
+5. Pulsa **Descontar** (o **Incrementar**, **Marcar rezagadas**) y confirma.
+
+Si cambias de pantalla antes de aplicar, la lista **se conserva** mientras no cierres la aplicación o la pestaña.
+
+**Nada cambia antes de confirmar**, y la lista se aplica completa o no se aplica: si un renglón no se puede (por ejemplo, quieres descontar más de lo que hay), se dice cuál y no cambia nada. Lo descontado y lo incrementado queda en el **Control de mermas** con su motivo y quién lo hizo.
+
+**Rezagada** es solo una marca: la mercancía sigue en existencias y a la venta. **Ver rezagadas** (en el celular, **Rezagadas**) muestra lo marcado y permite quitarle la marca. Un **equipo** no se incrementa por cantidad: se da de alta o se reactiva en **Equipos**. Un **encargado** sigue ajustando de un artículo a la vez desde **Inventario**, solo en su sucursal.
 
 ### Movimientos
 En el detalle de un producto se ven sus **movimientos** de los últimos 30 días (ventas, devoluciones, traspasos, ajustes), con la fecha y quién lo hizo. El historial completo de la sucursal está en JSystem.
@@ -712,7 +736,7 @@ Esta sección la usan encargados y administradores.
 
 El administrador define **reglas de descuento**. Cada regla puede limitarse a una **categoría** (una principal, que vale también para sus subcategorías, o solo una subcategoría), a un **tipo de producto**, a un **artículo específico** (un modelo de celular, un accesorio o un servicio) o a una **tienda**. También puede pedir un **monto mínimo** de compra, descontar un **porcentaje** o una **cantidad fija**, y valer solo ciertos **días de la semana** o entre dos **fechas**. El sistema las **aplica solo al cobrar**; el vendedor no captura descuentos a mano. Una regla se puede **activar o desactivar** sin borrarla.
 
-La regla por artículo específico se arma desde JSystem. Para cambiar el **precio** de algo, usa Inventario: los precios son generales.
+Para una regla de un artículo, usa **Finanzas › Precios** (**Descuento o liquidación**); al editarla aquí sigue siendo de ese artículo. Para cambiar el **precio** de algo (no solo descontarlo), usa **Precios**: los precios son generales.
 
 
 ![Los descuentos.](img/web-descuentos.png)
