@@ -19,6 +19,9 @@ public interface SesionCajaRepository extends JpaRepository<SesionCaja, Integer>
 
     boolean existsByCaja_IdCajaAndEstado(Integer idCaja, Byte estado);
 
+    /** Todas las sesiones en ese estado (para avisar de las cajas que siguen abiertas), la más antigua primero. */
+    List<SesionCaja> findByEstadoOrderByFechaAperturaAsc(Byte estado);
+
     Optional<SesionCaja> findFirstByClaveApertura(String claveApertura);
 
     Optional<SesionCaja> findFirstByClaveCierre(String claveCierre);

@@ -563,6 +563,21 @@ class MovimientoCajaServiceTest {
     }
 
     @Test
+    @DisplayName("devolver un anticipo con la caja cerrada: 409 y no se registra nada")
+    void devolucionConCajaCerrada() {
+        MovimientoCaja original = MovimientoCaja.builder().idmovimiento(30).caja(caja).monto(new BigDecimal("500.00")).tipo((byte) 1).build();
+        when(movimientoCajaRepository.findById(30)).thenReturn(Optional.of(original));
+        when(sesionCajaRepository.existsByCaja_IdCajaAndEstado(ID_CAJA, SesionCaja.ABIERTA)).thenReturn(false);
+        OrdenServicioAnticipo anticipo = anticipoDeOrden();
+        anticipo.setIdmovimientoCaja(30);
+
+        assertThatThrownBy(() -> service.registrarDevolucionAnticipo(orden(), anticipo, encargado))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        verify(movimientoCajaRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("devolver un anticipo cuyo movimiento ya no existe: 409")
     void devolucionSinMovimiento() {
         motivos();

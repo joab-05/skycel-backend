@@ -399,6 +399,7 @@ public class MovimientoCajaService {
         MovimientoCaja original = movimientoCajaRepository.findById(anticipo.getIdmovimientoCaja())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
                         "No se encontró el movimiento de caja del anticipo #" + anticipo.getIdanticipo() + "."));
+        exigirCajaAbierta(original.getCaja());   // el dinero sale del cajón: tiene que quedar dentro de un corte
         guardar(original.getCaja(), usuario, null, motivoSistema(DEVOLUCION_ANTICIPO), anticipo.getMonto(),
                 "Devolución de anticipo orden " + orden.getFolio() + " (anticipo #" + anticipo.getIdanticipo() + ")",
                 original.getIdmovimiento());

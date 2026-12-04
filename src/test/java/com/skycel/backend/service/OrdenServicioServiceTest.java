@@ -60,6 +60,7 @@ class OrdenServicioServiceTest {
     @Mock private CategoriaService                 categoriaService;
     @Mock private CategoriaRepository              categoriaRepository;
     @Mock private PermisoService                   permisoService;
+    @Mock private ProductoMasterRepository         productoMasterRepository;
 
     @InjectMocks
     private OrdenServicioService service;
@@ -1114,16 +1115,97 @@ class OrdenServicioServiceTest {
             return c;
         }
 
+        private CancelarOrdenRequestDto cargo() {
+            CancelarOrdenRequestDto c = motivo(null);
+            c.setDestinoAnticipo("CARGO_REVISION");
+            return c;
+        }
+
+        private void conServicioDeRevision() {
+            ProductoMaster m = ProductoMaster.builder().idprodmaster(9).tipo(TipoProducto.SERVICIO).nombreBase("Revisión y diagnóstico").build();
+            Producto revision = producto("SRV-000009", m, "0", "150");
+            lenient().when(productoMasterRepository.findByNombreBaseIgnoreCaseAndActivoTrue("Revisión y diagnóstico")).thenReturn(Optional.of(m));
+            lenient().when(productoRepository.findByProductoMaster_IdprodmasterAndTienda_CodtiAndActivoTrue(9, 2)).thenReturn(List.of(revision));
+        }
+
         @Test
-        @DisplayName("sin devolver: queda Cancelada con su motivo y el anticipo se retiene")
-        void sinDevolver() {
+        @DisplayName("con anticipo hay que decir qué pasa con él: sin decidirlo no se cancela (409)")
+        void sinDecidir() {
             int o = orden();
             service.registrarAnticipo(o, anticipo("300", 1), "abigail");
+
+            assertThatThrownBy(() -> service.cancelar(o, motivo(null), "abigail"))
+                    .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT))
+                    .hasMessageContaining("$300");
+            assertThatThrownBy(() -> service.cancelar(o, motivo(false), "abigail")).isInstanceOf(ResponseStatusException.class);
+
+            assertThat(ordenes.get(o).getEstado()).isNotEqualTo(OrdenServicioService.CANCELADA);
+            verify(movimientoCajaService, never()).registrarDevolucionAnticipo(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("se queda como cargo por revisión: venta del servicio pagada con el anticipo, sin devolver nada")
+        void cargoPorRevision() {
+            conServicioDeRevision();
+            int o = orden();
+            service.registrarAnticipo(o, anticipo("300", 1), "abigail");
+            service.registrarAnticipo(o, anticipo("100", 2), "abigail");
+
+            OrdenServicioResponseDto r = service.cancelar(o, cargo(), "abigail");
+
+            assertThat(r.getEstadoDisplay()).isEqualTo("Cancelada");
+            assertThat(r.getHistorial().get(r.getHistorial().size() - 1).getComentario()).contains("$400", "cargo por revisión", "venta #55");
+            ArgumentCaptor<VentaRequestDto> venta = ArgumentCaptor.forClass(VentaRequestDto.class);
+            verify(ventaService).crearDesdeOrdenServicio(venta.capture(), eq(encZocalo.getIdusuario()));
+            assertThat(venta.getValue().getDetalles()).singleElement().satisfies(d -> {
+                assertThat(d.getCodpro()).isEqualTo("SRV-000009");
+                assertThat(d.getPrecioUnitarioFinal()).isEqualByComparingTo("400");
+            });
+            assertThat(venta.getValue().getPagos()).singleElement().satisfies(p -> {
+                assertThat(p.getMetodoPago()).isEqualTo((byte) 6);
+                assertThat(p.getMonto()).isEqualByComparingTo("400");
+            });
+            assertThat(ordenes.get(o).getVenta().getIdventa()).isEqualTo(55);
+            verify(movimientoCajaService, never()).registrarDevolucionAnticipo(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("sin el servicio «Revisión y diagnóstico» en la tienda: 409 y la orden sigue abierta")
+        void cargoSinServicio() {
+            int o = orden();
+            service.registrarAnticipo(o, anticipo("300", 1), "abigail");
+
+            assertThatThrownBy(() -> service.cancelar(o, cargo(), "abigail"))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Revisión y diagnóstico");
+
+            assertThat(ordenes.get(o).getEstado()).isNotEqualTo(OrdenServicioService.CANCELADA);
+            verify(ventaService, never()).crearDesdeOrdenServicio(any(), anyInt());
+        }
+
+        @Test
+        @DisplayName("sin anticipo se cancela sin decidir nada y no se genera venta")
+        void sinAnticipo() {
+            int o = orden();
 
             OrdenServicioResponseDto r = service.cancelar(o, motivo(null), "abigail");
 
             assertThat(r.getEstadoDisplay()).isEqualTo("Cancelada");
             assertThat(r.getMotivoCancelacion()).isEqualTo("El cliente ya no quiere el arreglo");
+            verify(ventaService, never()).crearDesdeOrdenServicio(any(), anyInt());
+        }
+
+        @Test
+        @DisplayName("lo pagado con tarjeta o transferencia no sale de la caja: se avisa a la administración")
+        void devolucionPorFuera() {
+            int o = orden();
+            service.registrarAnticipo(o, anticipo("100", 3), "abigail");
+            CancelarOrdenRequestDto c = motivo(null);
+            c.setDestinoAnticipo("DEVOLVER");
+
+            OrdenServicioResponseDto r = service.cancelar(o, c, "abigail");
+
+            assertThat(r.getHistorial().get(r.getHistorial().size() - 1).getComentario()).contains("no efectivo por $100");
+            verify(notificacionService).notificarAdministradores(eq("ANTICIPO_POR_DEVOLVER"), org.mockito.ArgumentMatchers.contains("$100"), eq("#/orden/" + o));
             verify(movimientoCajaService, never()).registrarDevolucionAnticipo(any(), any(), any());
         }
 

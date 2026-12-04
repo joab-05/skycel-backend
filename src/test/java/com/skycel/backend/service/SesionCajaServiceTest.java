@@ -43,6 +43,7 @@ class SesionCajaServiceTest {
     @Mock private MovimientoCajaService    movimientoCajaService;
     @Mock private VentaRepository          ventaRepository;
     @Mock private NominaService            nominaService;
+    @Mock private CajaAvisosService        cajaAvisosService;
 
     private SesionCajaService service;
 
@@ -59,7 +60,7 @@ class SesionCajaServiceTest {
     @BeforeEach
     void setUp() {
         service = new SesionCajaService(sesionCajaRepository, cajaRepository, usuarioRepository, movimientoCajaRepository,
-                movimientoCajaService, ventaRepository, new ObjectMapper(), nominaService);
+                movimientoCajaService, ventaRepository, new ObjectMapper(), nominaService, cajaAvisosService);
         zocalo = Tienda.builder().codti(2).nombre("Zocalo").build();
         corpo = Tienda.builder().codti(3).nombre("Corpo").build();
         caja = Caja.builder().idCaja(ID_CAJA).nombreCaja("Caja Zocalo").tienda(zocalo).build();

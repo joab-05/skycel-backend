@@ -69,6 +69,7 @@ public class SesionCajaService {
     private final VentaRepository          ventaRepository;
     private final ObjectMapper             objectMapper;
     private final NominaService            nominaService;
+    private final CajaAvisosService        cajaAvisosService;
 
     // ── Consultas ────────────────────────────────────────────────────────────
 
@@ -131,10 +132,13 @@ public class SesionCajaService {
         BigDecimal fondo = dto.getFondoInicial().setScale(2, java.math.RoundingMode.HALF_UP);
         boolean sinConexion = dto.getClaveOffline() != null && !dto.getClaveOffline().isBlank();
         LocalDateTime ahora = sinConexion ? MovimientoCajaService.fechaNoFutura(dto.getFecha()) : LocalDateTime.now();
+        SesionCaja anterior = sesionCajaRepository.findFirstByCaja_IdCajaAndEstadoOrderByFechaCierreDesc(idCaja, SesionCaja.CERRADA).orElse(null);
         SesionCaja sesion = sesionCajaRepository.save(SesionCaja.builder()
                 .caja(caja).usuarioApertura(usuario).fechaApertura(ahora)
                 .claveApertura(sinConexion ? dto.getClaveOffline().trim() : null)
                 .estado(SesionCaja.ABIERTA).fondoInicial(fondo).build());
+
+        cajaAvisosService.alAbrir(sesion, anterior);
 
         // Deja el saldo del sistema igual al efectivo con el que se abre
         BigDecimal saldo = saldoDe(idCaja);
@@ -192,6 +196,7 @@ public class SesionCajaService {
         sesion.setObservaciones(dto.getObservaciones() != null && !dto.getObservaciones().isBlank() ? dto.getObservaciones().trim() : null);
         sesion.setDetalle(aJson(resumen));
         sesionCajaRepository.save(sesion);
+        cajaAvisosService.alCerrar(sesion);
 
         if (retiro.signum() > 0) {
             registrarDeTurno(caja, usuario, RETIRO_CIERRE, retiro,

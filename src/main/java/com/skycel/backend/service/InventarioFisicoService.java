@@ -591,12 +591,14 @@ public class InventarioFisicoService {
                     "Aún hay " + pendientes + " diferencia(s) sin decidir (ajustar o justificar).");
 
         String ref = "Inventario físico #" + idinventario;
+        List<String> sinExistencia = new ArrayList<>();
         for (InventarioAuditoriaDetalle d : filas) {
             int dif = diferenciaDe(d);
             if (dif == 0 || d.getEstado() != DETALLE_AJUSTADO) continue;
             if (d.getProductoMaster() != null) darDeBajaFaltantes(a, d, -dif, ref);
-            else ajustarExistencia(a, d, dif, ref);
+            else ajustarExistencia(a, d, dif, ref, sinExistencia);
         }
+        if (!sinExistencia.isEmpty()) avisarSinExistencia(a, sinExistencia);
 
         a.setTotalFaltantes((int) filas.stream().filter(d -> diferenciaDe(d) < 0).count());
         a.setTotalSobrantes((int) filas.stream().filter(d -> diferenciaDe(d) > 0).count());
@@ -610,14 +612,27 @@ public class InventarioFisicoService {
     }
 
     /** Suma a la existencia lo que se encontró de más (o resta lo que faltó) — la diferencia medida, no el conteo, para respetar lo vendido mientras tanto. */
-    private void ajustarExistencia(InventarioAuditoria a, InventarioAuditoriaDetalle d, int diferencia, String ref) {
+    private void ajustarExistencia(InventarioAuditoria a, InventarioAuditoriaDetalle d, int diferencia, String ref, List<String> sinExistencia) {
         Producto p = productoRepository.findByCodproAndTienda_Codti(d.getCodpro(), a.getTienda().getCodti())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "El artículo '" + d.getCodpro() + "' ya no existe en esta sucursal."));
         BigDecimal antes = p.getStock() != null ? p.getStock() : BigDecimal.ZERO;
-        p.setStock(antes.add(BigDecimal.valueOf(diferencia)));
+        BigDecimal nuevo = antes.add(BigDecimal.valueOf(diferencia));
+        // Lo que faltaba al contar pudo venderse o enviarse antes de cerrar: ya salió del sistema y no se descuenta otra vez
+        if (diferencia < 0 && nuevo.signum() < 0) {
+            nuevo = antes.min(BigDecimal.ZERO);
+            sinExistencia.add((p.getProductoMaster() != null ? p.getProductoMaster().getNombreBase() : p.getCodpro()) + " (" + p.getCodpro() + ")");
+        }
+        p.setStock(nuevo);
         productoRepository.save(p);
         movimientoInventarioService.registrar(p, antes, "AJUSTE", "Ajuste por inventario físico #" + a.getIdinventario(), ref);
+    }
+
+    private void avisarSinExistencia(InventarioAuditoria a, List<String> articulos) {
+        String texto = "Inventario físico #" + a.getIdinventario() + " de " + a.getTienda().getNombre() + ": "
+                + (articulos.size() == 1 ? "1 artículo ya no tenía" : articulos.size() + " artículos ya no tenían")
+                + " existencia al cerrar (salió durante el conteo); quedó en 0, no en negativo. Revisa: " + String.join(", ", articulos);
+        notificacionService.notificarAdministradores("INVENTARIO_SIN_EXISTENCIA", texto.length() <= 250 ? texto : texto.substring(0, 247) + "...", "#/inventario-fisico");
     }
 
     /** Los equipos disponibles que no se encontraron se dan de baja. */

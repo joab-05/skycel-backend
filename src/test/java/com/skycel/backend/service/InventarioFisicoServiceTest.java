@@ -725,6 +725,25 @@ class InventarioFisicoServiceTest {
     }
 
     @Test
+    @DisplayName("finalizar: lo que ya salió durante el conteo no se descuenta otra vez: queda en 0 y se avisa")
+    void finalizar_noDejaNegativos() {
+        InventarioAuditoria a = auditoriaCatalogando();
+        InventarioAuditoriaDetalle faltante = InventarioAuditoriaDetalle.builder()
+                .iddetalleInv(500).inventarioAuditoria(a).codpro("ACC-001").conteo((short) 0).stockSistema((short) 2)
+                .estado(InventarioFisicoService.DETALLE_AJUSTADO).build();
+        Producto p = accesorio("ACC-001", new BigDecimal("1"));   // contaron 0 de 2 y mientras tanto salió 1
+        when(auditoriaRepository.findById(10)).thenReturn(Optional.of(a));
+        when(detalleRepository.findByInventarioAuditoria_IdinventarioOrderByIddetalleInvAsc(10)).thenReturn(List.of(faltante));
+        when(productoRepository.findByCodproAndTienda_Codti("ACC-001", 2)).thenReturn(Optional.of(p));
+
+        service.finalizar(10, "admin");
+
+        assertThat(p.getStock()).isEqualByComparingTo("0");
+        verify(notificacionService).notificarAdministradores(eq("INVENTARIO_SIN_EXISTENCIA"),
+                org.mockito.ArgumentMatchers.contains("Cable USB-C (ACC-001)"), eq("#/inventario-fisico"));
+    }
+
+    @Test
     @DisplayName("finalizar: los equipos disponibles que no se escanearon se dan de baja")
     void finalizar_equiposFaltantesSeDanDeBaja() {
         InventarioAuditoria a = auditoriaCatalogando();

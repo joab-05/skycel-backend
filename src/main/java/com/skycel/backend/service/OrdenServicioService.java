@@ -1,5 +1,6 @@
 package com.skycel.backend.service;
 
+import com.skycel.backend.config.ServiciosTallerInitializer;
 import com.skycel.backend.domain.entity.*;
 import com.skycel.backend.domain.enums.Permiso;
 import com.skycel.backend.domain.enums.Rol;
@@ -48,12 +49,15 @@ public class OrdenServicioService {
     private static final byte METODO_TRANSFERENCIA = 3;
     private static final byte METODO_MIXTO    = 4;
     private static final byte METODO_ANTICIPO = 6;
+    private static final String DEVOLVER = "DEVOLVER";
+    private static final String CARGO_REVISION = "CARGO_REVISION";
     private static final Set<Byte> METODOS_ANTICIPO = Set.of((byte) 1, (byte) 2, (byte) 3);
     private static final Set<Byte> METODOS_SALDO    = Set.of((byte) 1, (byte) 2, (byte) 3, (byte) 5);
 
     private final OrdenServicioRepository          ordenRepository;
     private final OrdenServicioDetalleRepository   detalleRepository;
     private final OrdenServicioAnticipoRepository  anticipoRepository;
+    private final com.skycel.backend.repository.ProductoMasterRepository productoMasterRepository;
     private final OrdenServicioHistorialRepository historialRepository;
     private final TiendaRepository                 tiendaRepository;
     private final ClienteRepository                clienteRepository;
@@ -991,24 +995,79 @@ public class OrdenServicioService {
         exigirGestiona(usuario, orden);
         exigirEstado(orden, "cancelar", RECIBIDA, EN_REPARACION, LISTA);
 
-        BigDecimal devuelto = BigDecimal.ZERO;
-        if (Boolean.TRUE.equals(dto.getDevolverAnticipo())) {
-            for (OrdenServicioAnticipo a : anticipoRepository.findByOrden_IdordenOrderByIdanticipo(id)) {
+        // Con dinero del cliente de por medio hay que decir qué pasa con él: no se puede quedar en la caja sin explicación
+        List<OrdenServicioAnticipo> anticipos = anticipoRepository.findByOrden_IdordenOrderByIdanticipo(id);
+        BigDecimal pagado = anticipos.stream().map(OrdenServicioAnticipo::getMonto).reduce(BigDecimal.ZERO, BigDecimal::add);
+        String destino = dto.getDestinoAnticipo() != null ? dto.getDestinoAnticipo()
+                : Boolean.TRUE.equals(dto.getDevolverAnticipo()) ? DEVOLVER : null;
+        if (pagado.signum() > 0 && destino == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La orden tiene anticipos por $" + pagado
+                    + ": indica si se devuelven al cliente o se quedan como cargo por revisión. (Si no ves esa opción, cierra JSystem y ábrelo de nuevo.)");
+        }
+        String queFue = "";
+        if (pagado.signum() > 0 && CARGO_REVISION.equals(destino)) {
+            Integer idventa = cobrarRevision(orden, pagado, dto.getIdCaja(), usuario);
+            queFue = ". El anticipo de $" + pagado + " se queda como cargo por revisión (venta #" + idventa + ")";
+        } else if (pagado.signum() > 0) {
+            BigDecimal devuelto = BigDecimal.ZERO;
+            for (OrdenServicioAnticipo a : anticipos) {
                 if (a.getMetodoPago() == METODO_EFECTIVO && a.getIdmovimientoCaja() != null) {
                     movimientoCajaService.registrarDevolucionAnticipo(orden, a, usuario);
                     devuelto = devuelto.add(a.getMonto());
                 }
+            }
+            BigDecimal porFuera = pagado.subtract(devuelto);
+            if (devuelto.signum() > 0) queFue = ". Anticipo devuelto en efectivo: $" + devuelto;
+            if (porFuera.signum() > 0) {
+                queFue += ". Anticipo no efectivo por $" + porFuera + ": devolverlo por el mismo medio";
+                notificacionService.notificarAdministradores("ANTICIPO_POR_DEVOLVER", recortar250("Orden " + orden.getFolio() + " cancelada en "
+                        + orden.getTienda().getNombre() + ": falta devolver " + VentaService.dineroAviso(porFuera) + " al cliente por tarjeta o transferencia"
+                        + " · canceló " + usuario.getNombreCompleto()), "#/orden/" + orden.getIdorden());
             }
         }
         orden.setEstado(CANCELADA);
         cerrarEspera(orden);
         orden.setCodigoDesbloqueo(null);
         orden.setMotivoCancelacion(dto.getMotivo().trim());
-        registrar(orden, usuario, "Cancelada: " + dto.getMotivo().trim()
-                + (devuelto.signum() > 0 ? ". Anticipo devuelto en efectivo: $" + devuelto : ""));
+        registrar(orden, usuario, "Cancelada: " + dto.getMotivo().trim() + queFue);
         OrdenServicioResponseDto resultado = toDto(ordenRepository.save(orden));
         notificarCambioOrden(orden, "Se canceló: " + dto.getMotivo().trim());
         return resultado;
+    }
+
+    /**
+     * El anticipo que no se devuelve se registra como una venta de «Revisión y diagnóstico» pagada con ese anticipo: así cuenta como
+     * ingreso (ventas, utilidad y finanzas del taller) sin volver a mover la caja.
+     */
+    private Integer cobrarRevision(OrdenServicio orden, BigDecimal monto, Integer idCaja, Usuario usuario) {
+        Integer codti = orden.getTienda().getCodti();
+        Producto revision = productoMasterRepository.findByNombreBaseIgnoreCaseAndActivoTrue(ServiciosTallerInitializer.SERVICIO_REVISION)
+                .flatMap(m -> productoRepository.findByProductoMaster_IdprodmasterAndTienda_CodtiAndActivoTrue(m.getIdprodmaster(), codti).stream().findFirst())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Falta el servicio «" + ServiciosTallerInitializer.SERVICIO_REVISION
+                        + "» en el catálogo de " + orden.getTienda().getNombre() + ": pide al administrador que lo dé de alta (con ese nombre) o devuelve el anticipo."));
+        Caja caja = movimientoCajaService.cajaParaTienda(idCaja, orden.getTienda());
+
+        VentaDetalleRequestDto linea = new VentaDetalleRequestDto();
+        linea.setIdprodmaster(revision.getProductoMaster().getIdprodmaster());
+        linea.setCodpro(revision.getCodpro());
+        linea.setCantidad((short) 1);
+        linea.setPrecioUnitarioFinal(monto);
+        linea.setEsRegalo(false);
+
+        VentaRequestDto venta = new VentaRequestDto();
+        venta.setCodti(codti);
+        venta.setIdCaja(caja.getIdCaja());
+        venta.setIdcliente(orden.getCliente().getIdcliente());
+        venta.setTipoComprobante((byte) 1);
+        venta.setObservaciones("Cargo por revisión · orden de servicio " + orden.getFolio() + " cancelada");
+        venta.setDetalles(List.of(linea));
+        venta.setMetodoPago(METODO_MIXTO);
+        venta.setPagos(List.of(lineaDePago(METODO_ANTICIPO, monto, null)));
+
+        VentaResponseDto creada = ventaService.crearDesdeOrdenServicio(venta, usuario.getIdusuario());
+        orden.setVenta(ventaRepository.findById(creada.getIdventa())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "No se encontró la venta generada.")));
+        return creada.getIdventa();
     }
 
     private void notificarCambioOrden(OrdenServicio orden, String mensaje) {

@@ -28,14 +28,15 @@ public interface OrdenServicioRepository extends JpaRepository<OrdenServicio, In
     List<OrdenServicio> buscar(Integer codti, Byte estado, Integer idTecnico);
 
     /**
-     * Los renglones cobrados de las órdenes entregadas en un periodo (para el reporte de finanzas del taller): técnico
-     * (puede ser null), sucursal que recibió, orden, precio cobrado, cantidad y costo de compra.
+     * Los renglones cobrados de las órdenes en un periodo (para el reporte de finanzas del taller): las entregadas y las canceladas
+     * en las que se cobró la revisión. Técnico (puede ser null), sucursal que recibió, orden, precio cobrado, cantidad y costo.
      */
     @Query("""
             SELECT t.idusuario, t.nombreCompleto, o.tienda.codti, o.tienda.nombre, o.idorden,
                    d.precioUnitarioFinal, d.cantidad, d.costoUnitarioCompra
             FROM OrdenServicio o JOIN o.venta v JOIN VentaDetalle d ON d.venta = v LEFT JOIN o.tecnico t
-            WHERE o.estado = 4 AND v.estado = 1 AND o.fechaEntrega BETWEEN :desde AND :hasta
+            WHERE v.estado = 1 AND ((o.estado = 4 AND o.fechaEntrega BETWEEN :desde AND :hasta)
+               OR (o.estado = 5 AND v.fechaVenta BETWEEN :desde AND :hasta))
             """)
     List<Object[]> lineasEntregadas(java.time.LocalDateTime desde, java.time.LocalDateTime hasta);
 

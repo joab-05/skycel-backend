@@ -190,6 +190,12 @@ La ventana de cierre te guía con **tres cuadros numerados** y un resumen:
 - **④** **Cerrar caja y generar corte:** se activa cuando lo contado alcanza para dejar ese fondo.
 
 
+### Avisos de caja para la administración
+El sistema avisa a los administradores (en **Avisos**) para que revisen a tiempo. Solo avisa: no bloquea ni cambia nada.
+- **Corte con diferencia:** al cerrar una caja con un **faltante o sobrante de $200 o más**.
+- **Apertura distinta:** al abrir con **$50 o más** de diferencia contra lo que se dejó en el cajón al cerrar (tomando en cuenta lo que se haya movido con la caja cerrada, como un traslado que llega a la bodega).
+- **Cajas sin cerrar:** cada mañana, a las 7:20, un solo aviso con las cajas que siguen abiertas desde un día anterior.
+
 ### Cortes anteriores
 **Cortes** guarda el historial. Abre cualquiera para ver su detalle (ventas por forma de pago, movimientos, quién abrió y quién cerró) e **imprimirlo**. Si después de cerrar llegan ventas hechas sin conexión con fecha de ese turno, el corte avisa que fue **modificado después del cierre**.
 
@@ -416,7 +422,7 @@ Al aperturar, el sistema pregunta qué cubre el inventario:
 2. Para cada diferencia elige **Ajustar** (las existencias se corrigen al cerrar) o **Justificar** (no se ajusta; no pide motivo). **Ajustar** solo **marca** la decisión («Se ajustará»): las existencias no cambian hasta **Confirmar y cerrar inventario**, y puedes deshacerla. **Ajustar todo lo pendiente** decide las que falten. Lo que ya revisaste pasa **al final** de la tabla (más tenue) y puedes ocultarlo con **Ocultar las ya revisadas**, así arriba siempre queda lo que falta por decidir. Un equipo que **sobra** no se da de alta solo: se justifica o se registra en **Equipos**.
 3. Si el encargado se equivocó en pocas piezas, pulsa **Corregir lo contado** (en un equipo, **Ver y corregir equipos** y marca **Sí estaba** o **No estaba**). Escribe la cantidad que hay **en físico ahora**; no pide motivo, pero queda registrado quién lo corrigió y cuánto había contado el encargado. Esa cantidad se compara con lo que el sistema tiene **hoy**, así que lo que se vendió desde que se contó no sale como faltante. Si lo que hay en físico es la misma cantidad que contaron, escríbela igual: se confirma y también se compara con lo de hoy. Si el sistema cambió desde que se escaneó (se vendió algo), la columna **Sistema** muestra los dos datos, por ejemplo «5 (hoy 3)»; si ya habías corregido la cantidad antes de esas ventas, pulsa **Poner al día** (las flechas circulares) para compararla con las existencias de hoy.
 4. Si hay muchos errores, **Devolver para recontar**: el conteo regresa al encargado y las decisiones se borran.
-5. Pulsa **Confirmar y cerrar inventario**. Se aplican los ajustes (a un accesorio se le suma o resta la diferencia; los equipos no encontrados se dan de baja) y queda en el **historial**.
+5. Pulsa **Confirmar y cerrar inventario**. Se aplican los ajustes (a un accesorio se le suma o resta la diferencia; los equipos no encontrados se dan de baja) y queda en el **historial**. El inventario **nunca deja existencias negativas**: si algo que faltaba al contar se vendió o se envió antes de cerrar, no se descuenta otra vez; el artículo queda en **0** y a los administradores les llega un aviso con la lista para revisarlo.
 
 
 ![El resumen en revisión.](img/web-fisico-revision.png)
@@ -654,7 +660,7 @@ Si la reparación no puede seguir porque hay que esperar una pieza, pulsa **Espe
 Si el técnico revisa el equipo y la reparación **no es posible** (no se consigue la pieza, daño en la placa, humedad, no conviene repararlo, el cliente desistió…), pulsa **No quedó**, elige el **motivo** de la lista y, si quiere, cuenta qué pasó (si elige «otro motivo», es obligatorio). Solo se puede reportar mientras la orden está recibida o en reparación.
 - La orden pasa a **Sin reparación** (aparece en rojo en las listas): el equipo regresa a la sucursal igual que uno reparado, la sucursal recibe un aviso con el motivo y todo queda en la bitácora.
 - Al llegar a la tienda se pulsa **Regresó a la tienda**. Desde **Avisar por WhatsApp** se manda al cliente el aviso **No se pudo reparar**, ya escrito con el motivo.
-- Para devolverle el equipo **sin cobrar**, pulsa **Solo entregar**: la orden queda como «Entregada sin reparar» y **no se genera ninguna venta** (una venta en $0 solo ensucia los reportes). Si la orden tiene un anticipo, el de **efectivo** se devuelve en ese momento de la caja; uno con tarjeta o transferencia se devuelve por el mismo medio. Si se acuerda cobrar algo (por ejemplo la revisión), déjalo como renglón y usa **Entregar y cobrar**.
+- Para devolverle el equipo **sin cobrar**, pulsa **Solo entregar**: la orden queda como «Entregada sin reparar» y **no se genera ninguna venta** (una venta en $0 solo ensucia los reportes). Si la orden tiene un anticipo, el de **efectivo** se devuelve en ese momento de la caja (que debe estar **abierta**); uno con tarjeta o transferencia se devuelve por el mismo medio. Si se acuerda cobrar algo (por ejemplo la revisión), déjalo como renglón y usa **Entregar y cobrar**.
 - Si fue un error, **Reabrir** deja la orden otra vez en reparación y borra el reporte.
 - El **reporte de tiempos del taller** cuenta cuántas **no quedaron** y por qué motivo.
 
@@ -676,7 +682,11 @@ Entra a **Equipos por recoger**: muestra las reparaciones **listas que esperan a
 1. En la tienda, abre la orden **Lista** (con el equipo ya de regreso: **Regresó a la tienda**) y pulsa **Entregar y cobrar**.
 2. El sistema calcula el total, **descuenta el anticipo** y cobra la diferencia. Se genera la venta y su ticket.
 3. La venta es de la **sucursal que cobra**, pero las refacciones se descuentan del **inventario del taller**, que es donde estaban.
-4. Una orden se puede **cancelar** antes de entregarse; si tenía anticipo, se devuelve.
+
+### Cancelar una orden
+Una orden se puede **cancelar** antes de entregarse (en JSystem), escribiendo el motivo. Si el cliente había dejado **anticipo**, hay que elegir qué pasa con ese dinero; ninguna opción viene marcada:
+- **Devolver el anticipo al cliente:** el efectivo sale de la caja en ese momento, así que la caja debe estar **abierta**. Lo pagado con tarjeta o transferencia se devuelve por el mismo medio, y a los administradores les llega un aviso para que no se olvide.
+- **Se queda como cargo por revisión:** no se devuelve; se registra una venta de **Revisión y diagnóstico** por el monto del anticipo, que cuenta como ingreso en las ventas y en las finanzas del taller. No entra dinero nuevo al cajón, pero la caja debe estar **abierta**. No cambies el nombre de ese servicio en el catálogo: el sistema lo busca así.
 
 ### Consultar una orden
 **Consultar orden** busca por folio o muestra las más recientes, para decirle al cliente en qué va su equipo.

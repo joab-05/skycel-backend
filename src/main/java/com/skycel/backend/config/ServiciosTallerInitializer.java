@@ -29,9 +29,12 @@ public class ServiciosTallerInitializer implements CommandLineRunner {
 
     static final String REFERENCIA = "Cambio de pantalla";
 
+    /** El servicio con el que se cobra un anticipo que no se devuelve al cancelar una orden. */
+    public static final String SERVICIO_REVISION = "Revisión y diagnóstico";
+
     static final Map<String, Integer> SERVICIOS = new LinkedHashMap<>();
     static {
-        SERVICIOS.put("Revisión y diagnóstico", 350);
+        SERVICIOS.put(SERVICIO_REVISION, 350);
         SERVICIOS.put("Liberación", 650);
         SERVICIOS.put("Desbloqueo", 650);
         SERVICIOS.put("Limpieza de centro de carga", 350);
