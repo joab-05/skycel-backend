@@ -924,12 +924,10 @@ public class OrdenServicioService {
         orden.setFechaEntrega(LocalDateTime.now());
         orden.setCodigoDesbloqueo(null);   // ya no hace falta y no se debe quedar guardado
 
-        // Una garantía puesta a mano manda sobre la del catálogo; si la reparación no quedó, la de mano ya no aplica
-        if (orden.getNoQuedoMotivo() != null && Boolean.TRUE.equals(orden.getGarantiaManual())) borrarGarantia(orden);
-        int dias = Boolean.TRUE.equals(orden.getGarantiaManual()) && orden.getDiasGarantia() != null ? orden.getDiasGarantia()
-                : lineas.stream().map(l -> l.getProductoMaster().getDiasGarantia()).filter(Objects::nonNull).max(Integer::compare).orElse(0);
+        // Solo hay garantía si alguien se la asignó a este equipo (la del catálogo no se aplica sola); si no quedó, no aplica
+        if (orden.getNoQuedoMotivo() != null) borrarGarantia(orden);
+        int dias = orden.getDiasGarantia() != null ? orden.getDiasGarantia() : 0;
         if (dias > 0) {
-            orden.setDiasGarantia(dias);
             orden.setFechaGarantiaHasta(LocalDate.now().plusDays(dias));
         }
         registrar(orden, usuario, "Equipo entregado. Venta #" + creada.getIdventa() + ", saldo cobrado $" + saldo

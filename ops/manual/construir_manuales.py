@@ -1116,11 +1116,11 @@ Entra a **{por_recoger}**: muestra las reparaciones **listas que esperan al clie
 
 ### Garantía de la reparación
 1. Abre la orden y pulsa **Agregar garantía**.
-2. Elige **cuánto dura**: de 7 días a 1 año, o **Otro** y escribe los días. Verás en el momento cuándo vencería.
+2. Elige **cuánto dura**: **7 días**, **15 días** o **1 mes**; para otro plazo toca **Otro** y escribe los días. Verás en el momento cuándo vencería.
 3. Si quieres, escribe una **nota** de qué cubre y qué no, o toca una de las sugeridas. **La ve el cliente.**
 4. Pulsa **Guardar garantía**.
 
-- La garantía **empieza a contar el día que se entrega** el equipo. Si no registras ninguna y el servicio del catálogo tiene garantía, se aplica sola al entregar.
+- La garantía **empieza a contar el día que se entrega** el equipo. **No se pone sola:** el equipo solo lleva garantía si se la asignas en su orden.
 - Con el equipo ya entregado puedes **imprimir el comprobante de garantía** desde la orden. El cliente ve la fecha y la nota en su seguimiento.
 - La puede registrar quien trabaja la orden o quien la atiende en la tienda. Una garantía que el cliente **ya se llevó** solo la cambian o la quitan un **administrador** o el **técnico encargado**.
 - Las órdenes canceladas y las que **no quedaron** no llevan garantía.

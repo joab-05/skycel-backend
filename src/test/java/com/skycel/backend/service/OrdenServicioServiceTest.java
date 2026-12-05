@@ -979,7 +979,7 @@ class OrdenServicioServiceTest {
         }
 
         @Test
-        @DisplayName("sin anticipos: la venta lleva los renglones y el método elegido; la orden queda Entregada con su venta y garantía")
+        @DisplayName("sin anticipos: la venta lleva los renglones y el método elegido; la orden queda Entregada con su venta y sin garantía automática")
         void sinAnticipos() {
             int o = listaConPantallaYMica();
             EntregaRequestDto dto = entrega(2);
@@ -1002,8 +1002,8 @@ class OrdenServicioServiceTest {
             assertThat(r.getEstadoDisplay()).isEqualTo("Entregada");
             assertThat(r.getIdventa()).isEqualTo(55);
             assertThat(r.getFechaEntrega()).isNotNull();
-            assertThat(r.getDiasGarantia()).isEqualTo(30);                                   // el mayor entre pantalla (30) y mica (15)
-            assertThat(r.getFechaGarantiaHasta()).isEqualTo(LocalDate.now().plusDays(30));
+            assertThat(r.getDiasGarantia()).isNull();                // pantalla y mica tienen días en el catálogo: no se aplican
+            assertThat(r.getFechaGarantiaHasta()).isNull();
         }
 
         @Test
@@ -1075,16 +1075,18 @@ class OrdenServicioServiceTest {
         }
 
         @Test
-        @DisplayName("si ningún renglón define garantía, la orden queda sin garantía")
-        void sinGarantia() {
-            mServicio.setDiasGarantia(null);
+        @DisplayName("con garantía asignada a la orden, empieza a contar al entregar")
+        void conGarantiaAsignada() {
             int o = orden(linea("SRV-000001", null, null, null));
             hastaLista(o);
+            GarantiaOrdenRequestDto quincena = new GarantiaOrdenRequestDto();
+            quincena.setDias(15);
+            service.ponerGarantia(o, quincena, "luis.tecnico");
 
             OrdenServicioResponseDto r = service.entregar(o, entrega(1), "abigail");
 
-            assertThat(r.getDiasGarantia()).isNull();
-            assertThat(r.getFechaGarantiaHasta()).isNull();
+            assertThat(r.getDiasGarantia()).isEqualTo(15);
+            assertThat(r.getFechaGarantiaHasta()).isEqualTo(LocalDate.now().plusDays(15));
         }
 
         @Test
@@ -2093,6 +2095,10 @@ class OrdenServicioServiceTest {
             OrdenServicioPublicaResponseDto lista = service.consultaPublica("OS-000001", "0001");
             assertThat(lista.getDiasGarantia()).isNull();
 
+            GarantiaOrdenRequestDto mes = new GarantiaOrdenRequestDto();
+            mes.setDias(30);
+            service.ponerGarantia(o, mes, "luis.tecnico");
+            assertThat(service.consultaPublica("OS-000001", "0001").getDiasGarantia()).isNull();   // todavía no la ve
             service.entregar(o, entrega(1), "abigail");
             OrdenServicioPublicaResponseDto entregada = service.consultaPublica("OS-000001", "0001");
             assertThat(entregada.getEstado()).isEqualTo("Entregada");
@@ -2157,7 +2163,7 @@ class OrdenServicioServiceTest {
         }
 
         @Test
-        @DisplayName("al quitarla de una orden abierta vuelve a aplicar la del catálogo")
+        @DisplayName("al quitarla de una orden abierta se entrega sin garantía")
         void quitar() {
             int o = orden(linea("SRV-000001", null, null, null));
             service.ponerGarantia(o, garantia(7, "Solo la pantalla"), "abigail");
@@ -2167,7 +2173,7 @@ class OrdenServicioServiceTest {
             assertThat(r.getDiasGarantia()).isNull();
             assertThat(r.getGarantiaNota()).isNull();
             hastaLista(o);
-            assertThat(service.entregar(o, entrega(1), "abigail").getDiasGarantia()).isEqualTo(30);
+            assertThat(service.entregar(o, entrega(1), "abigail").getDiasGarantia()).isNull();
         }
 
         @Test

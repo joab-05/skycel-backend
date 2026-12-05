@@ -3,13 +3,14 @@
 // ── Garantía de una reparación ────────────────────────────────────────────
 // Se pone desde la orden: cuánto dura y una nota opcional. Cuenta desde la entrega; el cliente la ve en su seguimiento.
 
-const GARANTIA_PLAZOS = [[7, '7 días'], [15, '15 días'], [30, '1 mes'], [60, '2 meses'], [90, '3 meses'], [180, '6 meses'], [365, '1 año']];
+// Los botones llegan hasta 1 mes; un plazo mayor solo se escribe a mano en «Otro»
+const GARANTIA_PLAZOS = [[7, '7 días'], [15, '15 días'], [30, '1 mes']];
+const GARANTIA_NOMBRES_PLAZO = { 1: '1 día', 30: '1 mes', 60: '2 meses', 90: '3 meses', 180: '6 meses', 365: '1 año' };
 const GARANTIA_NOTAS = ['No cubre golpes ni humedad.', 'Solo cubre la pieza cambiada.', 'Presenta tu comprobante para hacerla válida.'];
 
 /** «3 meses», «1 año», «45 días». */
 function textoPlazo(dias) {
-  const fijo = GARANTIA_PLAZOS.find(p => p[0] === Number(dias));
-  return fijo ? fijo[1] : dias + (Number(dias) === 1 ? ' día' : ' días');
+  return GARANTIA_NOMBRES_PLAZO[Number(dias)] || dias + ' días';
 }
 
 /** Una fecha «2027-01-03» sin que la zona horaria la recorra un día. */
@@ -53,7 +54,7 @@ function tarjetaGarantiaOrden(o) {
     ? `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><strong style="font-size:20px;">${textoPlazo(o.diasGarantia)}</strong>${pastillaGarantiaOrden(o)}</div>
        <p class="ayuda">${o.fechaGarantiaHasta ? 'Vence el ' + diaLargo(diaLocal(o.fechaGarantiaHasta)) + '.' : 'Empieza a contar el día que se entregue el equipo.'}</p>
        ${o.garantiaNota ? `<p style="margin:6px 0;">${escapar(o.garantiaNota)}</p>` : ''}`
-    : `<p class="ayuda">Sin garantía registrada.${entregada ? '' : ' Si el servicio del catálogo tiene garantía, se aplica sola al entregar.'}</p>`;
+    : `<p class="ayuda">Sin garantía registrada.${entregada ? '' : ' No se pone sola: si debe llevarla, agrégala.'}</p>`;
   return `<div class="tarjeta" id="gr-tarjeta"${o.diasGarantia ? ' style="border-left:5px solid #15803d;"' : ''}>
     <h2>${ic('shield-check')} Garantía de la reparación</h2>
     ${resumen}
