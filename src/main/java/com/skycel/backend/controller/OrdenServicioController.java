@@ -351,6 +351,34 @@ public class OrdenServicioController {
                 request != null ? request : new com.skycel.backend.dto.ordenservicio.SoloEntregarRequestDto(), user.getUsername()), "orden de servicio");
     }
 
+    @Operation(summary = "Poner o cambiar la garantía de la reparación",
+            description = "Días de garantía y nota opcional. Cuenta desde la entrega.")
+    @SecurityRequirement(name = "Bearer Authentication")
+    @PutMapping("/{id}/garantia")
+    @PreAuthorize("@permisos.tiene('ORDEN_RECIBIR') or @permisos.tiene('TALLER_TRABAJAR')")
+    public ResponseEntity<StandardApiResponse<OrdenServicioResponseDto>> ponerGarantia(
+            @PathVariable Integer id, @Valid @RequestBody GarantiaOrdenRequestDto request, @AuthenticationPrincipal UserDetails user) {
+        return ResponseEntityBuilder.updated(ordenService.ponerGarantia(id, request, user.getUsername()), "orden de servicio");
+    }
+
+    @Operation(summary = "Quitar la garantía de la reparación")
+    @SecurityRequirement(name = "Bearer Authentication")
+    @DeleteMapping("/{id}/garantia")
+    @PreAuthorize("@permisos.tiene('ORDEN_RECIBIR') or @permisos.tiene('TALLER_TRABAJAR')")
+    public ResponseEntity<StandardApiResponse<OrdenServicioResponseDto>> quitarGarantia(
+            @PathVariable Integer id, @AuthenticationPrincipal UserDetails user) {
+        return ResponseEntityBuilder.updated(ordenService.quitarGarantia(id, user.getUsername()), "orden de servicio");
+    }
+
+    @Operation(summary = "Reparaciones que siguen en garantía de un equipo o cliente")
+    @SecurityRequirement(name = "Bearer Authentication")
+    @GetMapping("/garantias-vigentes")
+    @PreAuthorize("@permisos.tiene('ORDEN_RECIBIR')")
+    public ResponseEntity<StandardApiResponse<List<GarantiaVigenteDto>>> garantiasVigentes(
+            @RequestParam(required = false) String telefono, @RequestParam(required = false) String imei) {
+        return ResponseEntityBuilder.ok(ordenService.garantiasVigentes(telefono, imei), "garantías vigentes");
+    }
+
     @Operation(summary = "Cancelar la orden", description = "Opcionalmente devuelve los anticipos en efectivo.")
     @SecurityRequirement(name = "Bearer Authentication")
     @PostMapping("/{id}/cancelar")

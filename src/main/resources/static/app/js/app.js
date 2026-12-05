@@ -1187,6 +1187,7 @@ async function pantallaRecepcion() {
       </div>
       <label>IMEI o serie</label>
       <input id="rc-imei" placeholder="Opcional">
+      <div id="rc-garantias"></div>
       <label>Accesorios que deja</label>
       <input id="rc-accesorios" placeholder="Chip, funda, cargador... (opcional)">
       <label>Estado físico</label>
@@ -1281,6 +1282,7 @@ async function pantallaRecepcion() {
       const c = await api('GET', '/api/clientes/telefono/' + encodeURIComponent(tel));
       clienteEncontrado = c;
       out.innerHTML = `${ic('circle-check')} <strong>${escapar(c.nombreCompleto)}</strong>`;
+      revisarGarantias();
     } catch (err) {
       clienteEncontrado = null;
       out.innerHTML = err.network
@@ -1288,6 +1290,13 @@ async function pantallaRecepcion() {
         : `${ic('triangle-alert')} No se encontró. Usa "Cliente nuevo".`;
     }
   };
+
+  // ¿Regresa por una garantía? Se revisa con el teléfono del cliente y con el IMEI en cuanto se capturan
+  const revisarGarantias = () => avisarGarantiasVigentes(document.getElementById('rc-garantias'),
+    !bloqueNuevo.classList.contains('oculto') ? document.getElementById('rc-cli-tel').value.trim() : (clienteEncontrado?.telefono || ''),
+    document.getElementById('rc-imei').value.trim());
+  document.getElementById('rc-imei').addEventListener('change', revisarGarantias);
+  document.getElementById('rc-cli-tel').addEventListener('change', revisarGarantias);
 
   // Anticipo
   const chkAnticipo = document.getElementById('rc-anticipo-chk');
@@ -1523,7 +1532,7 @@ async function pantallaTaller() {
   const s = Sesion.obtener();
   if (!Sesion.tiene('TALLER_TRABAJAR')) { root.innerHTML = '<div class="tarjeta">No tienes permiso para ver el taller.</div>'; return; }
   root.innerHTML = `
-    ${cabeceraPantalla(ic('wrench') + ' Taller', 'Órdenes abiertas en reparación y por entregar')}
+    ${cabeceraPantalla(ic('wrench') + ' Taller', 'Órdenes abiertas en reparación y por entregar', `<button class="btn btn-gris" onclick="navegar('#/consultar')">${ic('search')} Historial</button>`)}
     <div class="kp-h">
       ${kpiH('c5', 'hourglass', '…', 'Por tomar', 'ta-k-tomar')}
       ${kpiH('c4', 'wrench', '…', 'En reparación', 'ta-k-rep')}
@@ -1552,16 +1561,16 @@ function tablaOrdenes(ordenes, s) {
   const estado = pastillaOrden;
   return `
     <div class="tabla-cont"><table class="tabla">
-      <thead><tr><th>Folio</th><th>Ingreso</th>${SUPERIOR.includes(s.rol) ? '<th>Sucursal</th>' : ''}<th>Cliente</th><th>Equipo</th><th>Falla reportada</th><th>Técnico</th><th>Promesa</th><th>Estado</th></tr></thead>
+      <thead><tr><th>Folio</th><th>Ingreso</th>${SUPERIOR.includes(s.rol) || s.tecnicoEncargado ? '<th>Sucursal</th>' : ''}<th>Cliente</th><th>Equipo</th><th>Falla reportada</th><th>Técnico</th><th>Promesa</th><th>Estado</th></tr></thead>
       <tbody>${ordenes.map(o => `
         <tr data-id="${o.idorden}">
-          <td>${escapar(o.folio)}</td><td>${formatoFecha(o.fechaIngreso)}</td>${SUPERIOR.includes(s.rol) ? `<td>${escapar(o.nombreTienda || '')}</td>` : ''}
+          <td>${escapar(o.folio)}</td><td>${formatoFecha(o.fechaIngreso)}</td>${SUPERIOR.includes(s.rol) || s.tecnicoEncargado ? `<td>${escapar(o.nombreTienda || '')}</td>` : ''}
           <td class="tabla-nombre">${escapar(o.nombreCliente)}</td>
           <td>${escapar(o.marca)} ${escapar(o.modelo)}</td>
           <td class="celda-corta" title="${escapar(o.fallaReportada || '')}">${escapar(o.fallaReportada || '')}</td>
           <td>${o.idTecnico ? escapar(o.nombreTecnico) : 'Sin técnico'}</td>
           <td>${escapar(o.fechaPromesa || '—')}</td>
-          <td>${estado(o)}</td>
+          <td>${estado(o)}${insigniaGarantia(o)}</td>
         </tr>`).join('')}</tbody>
     </table></div>
     <div class="inv-tarjetas">${ordenes.map(o => itemOrden(o, s)).join('')}</div>`;
@@ -1572,7 +1581,7 @@ function itemOrden(o, s) {
     <div class="orden-item" data-id="${o.idorden}">
       <div class="orden-cab">
         <span class="orden-folio">${escapar(o.folio)}</span>
-        ${pastillaOrden(o)}
+        <span>${pastillaOrden(o)}${insigniaGarantia(o)}</span>
       </div>
       <div class="orden-equipo">${escapar(o.marca)} ${escapar(o.modelo)}</div>
       <div class="orden-cliente">${escapar(o.nombreCliente)} · ${escapar(o.nombreTienda)}</div>
@@ -1587,22 +1596,51 @@ function itemOrden(o, s) {
 
 async function pantallaConsultar() {
   const s = Sesion.obtener();
+  const todas = SUPERIOR.includes(s.rol) || s.tecnicoEncargado;   // el taller atiende a todas las sucursales
   root.innerHTML = `
-    ${cabeceraPantalla(ic('search') + ' Consultar orden', 'Busca una orden por su folio o revisa las más recientes')}
+    ${cabeceraPantalla(ic('search') + ' Consultar orden', todas ? 'Historial de reparaciones de todas las sucursales' : 'Historial de reparaciones de tu sucursal')}
     <div class="tarjeta iv-filtros">
-      <div class="buscador buscar-ic">${ic('search')}<input id="co-folio" placeholder="Folio (OS-000123)" autocapitalize="characters">
+      <div class="buscador buscar-ic">${ic('search')}<input id="co-folio" placeholder="Folio, cliente, teléfono, equipo o IMEI" autocomplete="off">
         <button id="co-btn" class="btn btn-azul btn-chico">Buscar</button></div>
+      <div class="chips" id="co-chips">
+        ${[['todas', 'Todas'], ['abiertas', 'Abiertas'], ['entregadas', 'Entregadas'], ['garantia', 'En garantía'], ['canceladas', 'Canceladas']]
+    .map(([k, t], i) => `<button type="button" class="chip${i === 0 ? ' activo' : ''}" data-f="${k}">${t}</button>`).join('')}
+      </div>
       <div id="co-resultado"></div>
     </div>
     <div class="tarjeta">
-      <h2>${SUPERIOR.includes(s.rol) ? 'Órdenes recientes de todas las sucursales' : 'Órdenes recientes'}</h2>
+      <h2 id="co-titulo">Órdenes recientes</h2>
       <div id="co-lista"><div class="vacio">Cargando...</div></div>
     </div>`;
 
+  const cont = document.getElementById('co-lista');
+  const out = document.getElementById('co-resultado');
+  const input = document.getElementById('co-folio');
+  const TOPE = 60;
+  let ordenes = [];
+  let filtro = 'todas';
+
+  const coincide = (o, q) => !q || [o.folio, o.folioLocal, o.nombreCliente, o.telefonoCliente, o.marca + ' ' + o.modelo, o.imei]
+    .some(v => v && quitarAcentos(String(v)).toLowerCase().includes(q));
+  const delFiltro = (o) => filtro === 'abiertas' ? o.estado <= 3 : filtro === 'entregadas' ? o.estado === 4
+    : filtro === 'canceladas' ? o.estado === 5 : filtro === 'garantia' ? insigniaGarantia(o) !== '' : true;
+
+  const pintar = () => {
+    const q = quitarAcentos(input.value.trim()).toLowerCase();
+    const lista = ordenes.filter(o => delFiltro(o) && coincide(o, q));
+    document.getElementById('co-titulo').textContent = q || filtro !== 'todas' ? `Resultados (${lista.length})` : 'Órdenes recientes';
+    if (lista.length === 0) { cont.innerHTML = '<div class="vacio">No hay órdenes que coincidan.</div>'; return; }
+    cont.innerHTML = tablaOrdenes(lista.slice(0, TOPE), s)
+      + (lista.length > TOPE ? `<div class="ayuda">Mostrando ${TOPE} de ${lista.length}: escribe más datos para afinar.</div>` : '');
+    cont.querySelectorAll('[data-id]').forEach(el => el.onclick = () => navegar('#/orden/' + el.dataset.id));
+  };
+
+  // «Buscar»: si el folio no está en la lista (otra sucursal), se pide al servidor
   const buscar = async () => {
-    const folio = document.getElementById('co-folio').value.trim().toUpperCase();
-    const out = document.getElementById('co-resultado');
-    if (!folio) return;
+    const folio = input.value.trim().toUpperCase();
+    out.innerHTML = '';
+    pintar();
+    if (!/^OS-\d+$/.test(folio) || ordenes.some(o => o.folio === folio)) return;
     out.innerHTML = '<div class="vacio">Buscando...</div>';
     try {
       const o = await api('GET', '/api/ordenes-servicio/folio/' + encodeURIComponent(folio));
@@ -1613,17 +1651,18 @@ async function pantallaConsultar() {
     }
   };
   document.getElementById('co-btn').onclick = buscar;
-  document.getElementById('co-folio').addEventListener('keydown', e => { if (e.key === 'Enter') buscar(); });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') buscar(); });
+  input.addEventListener('input', () => { out.innerHTML = ''; pintar(); });
+  document.querySelectorAll('#co-chips .chip').forEach(b => b.onclick = () => {
+    filtro = b.dataset.f;
+    document.querySelectorAll('#co-chips .chip').forEach(x => x.classList.toggle('activo', x === b));
+    pintar();
+  });
 
-  const cont = document.getElementById('co-lista');
   try {
-    // la administración ve las de todas las sucursales; los demás, las de la propia
-    const codti = s.codti;
-    if (!SUPERIOR.includes(s.rol) && !codti) { cont.innerHTML = '<div class="vacio">Indica un folio para buscar.</div>'; return; }
-    const ordenes = await api('GET', SUPERIOR.includes(s.rol) ? '/api/ordenes-servicio/todas' : '/api/ordenes-servicio/tienda/' + codti);
-    if (ordenes.length === 0) { cont.innerHTML = '<div class="vacio">No hay órdenes.</div>'; return; }
-    cont.innerHTML = tablaOrdenes(ordenes.slice(0, 40), s);
-    cont.querySelectorAll('[data-id]').forEach(el => el.onclick = () => navegar('#/orden/' + el.dataset.id));
+    if (!todas && !s.codti) { cont.innerHTML = '<div class="vacio">Escribe el folio y toca «Buscar».</div>'; return; }
+    ordenes = await api('GET', todas ? '/api/ordenes-servicio/todas' : '/api/ordenes-servicio/tienda/' + s.codti);
+    pintar();
   } catch (err) {
     cont.innerHTML = `<div class="mensaje error">${escapar(err.network ? 'Sin conexión con el servidor.' : err.message)}</div>`;
   }
@@ -1856,6 +1895,7 @@ async function pantallaOrdenDetalle(id) {
       <h2>${ic('package-check')} Lleva ${o.diasListaSinRecoger} días lista sin que la recojan</h2>
       <p class="ayuda">${o.ultimoRecordatorio ? 'Último recordatorio: ' + formatoFecha(o.ultimoRecordatorio) + ' —' : 'Aún no se le ha mandado un recordatorio —'}${o.diasListaSinRecoger >= 30 ? ' ya pasó el plazo de 30 días del comprobante;' : ''}
       elige «Recordatorio de recoger» abajo para avisarle.</p></div>` : ''}
+    ${tarjetaGarantiaOrden(o)}
     <div class="tarjeta">
       <h2>Avisar al cliente</h2>
       <div class="grupo-botones" style="flex-wrap:wrap;align-items:center;">
@@ -1979,6 +2019,7 @@ async function pantallaOrdenDetalle(id) {
     </div>`;
 
   const fallo = (err) => mostrarMensaje(root, err.network ? 'Sin conexión: esta acción necesita conexión con el servidor.' : err.message, 'error');
+  montarGarantiaOrden(o, () => pantallaOrdenDetalle(id), fallo);
 
   document.getElementById('av-enviar').onclick = async () => {
     const tipo = document.getElementById('av-tipo').value;
@@ -2270,14 +2311,34 @@ const CONDICIONES_ORDEN = [
 function primerNombre(nombre) { return String(nombre || '').trim().split(/\s+/)[0] || ''; }
 
 /** Comprobante de recepción para imprimir (papel de ticket de 80 mm o una hoja): folio, equipo, falla, anticipo, fecha prometida, QR de seguimiento y condiciones. */
-async function imprimirComprobanteOrden(o) {
+async function imprimirComprobanteOrden(o, deGarantia) {
   let negocio = 'Skycel';
   try { const n = await api('GET', '/api/configuracion/negocio'); if (n && n.nombreComercial) negocio = n.nombreComercial; } catch { /* se queda el nombre por omisión */ }
   const promesa = o.fechaPromesaHora ? formatoFecha(o.fechaPromesaHora) : (o.fechaPromesa ? formatoFecha(o.fechaPromesa) : '');
   const enlace = `${location.origin}/seguimiento/?f=${encodeURIComponent(o.folio)}`;
   const qr = !/^OS-/.test(o.folio) ? '' : `<img class="qr" src="/api/publico/qr?t=${encodeURIComponent(enlace)}&px=5" alt="QR de seguimiento">`;
   const fila = (k, v) => v ? `<div class="f"><span>${k}</span><b>${escapar(v)}</b></div>` : '';
-  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Comprobante ${escapar(o.folio)}</title>
+  const trabajos = (o.lineas || []).map(l => l.nombre).join(', ');
+  const cuerpoRecepcion = () => `
+    ${fila('Fecha', formatoFecha(o.fechaIngreso))}
+    ${fila('Cliente', o.nombreCliente)}${fila('Teléfono', o.telefonoCliente)}
+    ${fila('Equipo', `${o.marca} ${o.modelo}`)}${fila('IMEI / serie', o.imei)}
+    ${fila('Accesorios', o.accesoriosDejados)}${fila('Estado físico', o.estadoFisico)}
+    ${textoRevision(o.checklist) ? `<div class="caja" style="font-size:10.5px;"><b>Revisión al recibir:</b> ${escapar(textoRevision(o.checklist))}</div>` : ''}
+    <div class="caja"><b>Falla reportada:</b> ${escapar(o.fallaReportada)}</div>
+    ${o.autorizacionEstado === 2 || (o.lineas || []).length ? fila('Costo estimado', formatoDinero(o.total)) : ''}
+    ${Number(o.totalAnticipos) > 0 ? fila('Anticipo', formatoDinero(o.totalAnticipos)) : ''}
+    ${fila('Fecha prometida', promesa)}`;
+  const cuerpoGarantia = () => `
+    ${fila('Cliente', o.nombreCliente)}${fila('Teléfono', o.telefonoCliente)}
+    ${fila('Equipo', `${o.marca} ${o.modelo}`)}${fila('IMEI / serie', o.imei)}
+    ${trabajos ? `<div class="caja"><b>Trabajo realizado:</b> ${escapar(trabajos)}</div>` : ''}
+    ${fila('Entregado', diaLargo(diaLocal(o.fechaEntrega)))}
+    ${fila('Garantía', textoPlazo(o.diasGarantia))}
+    <div class="caja c" style="font-size:14px;">Válida hasta el<br><b>${diaLargo(diaLocal(o.fechaGarantiaHasta))}</b></div>
+    ${o.garantiaNota ? `<div class="caja">${escapar(o.garantiaNota)}</div>` : ''}`;
+  const condiciones = deGarantia ? [CONDICIONES_ORDEN[3], 'Para hacerla válida presenta este comprobante en la sucursal donde dejaste tu equipo.'] : CONDICIONES_ORDEN;
+  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${deGarantia ? 'Garantía' : 'Comprobante'} ${escapar(o.folio)}</title>
     <style>
       body { font: 12px/1.35 "Segoe UI", Arial, sans-serif; color:#000; margin: 0 auto; }
       .barra { display:flex; gap:6px; justify-content:center; align-items:center; padding:6px; background:#eef2f7; font:13px Arial,sans-serif; }
@@ -2290,20 +2351,12 @@ async function imprimirComprobanteOrden(o) {
     </style><style id="papel"></style></head><body>
     <div class="barra">Papel: <button data-mm="58">58 mm</button><button data-mm="80">80 mm</button><button id="reimprimir">Imprimir otra vez</button></div>
     <h1>${escapar(negocio)}</h1><div class="c">${escapar(o.nombreTienda || '')}</div>
-    <div class="c"><b>COMPROBANTE DE RECEPCIÓN</b></div>
+    <div class="c"><b>${deGarantia ? 'COMPROBANTE DE GARANTÍA' : 'COMPROBANTE DE RECEPCIÓN'}</b></div>
     <div class="folio">${escapar(o.folio)}</div>
-    ${o.folioLocal ? `<div class="c">Folio provisional: ${escapar(o.folioLocal)}</div>` : ''}
-    ${fila('Fecha', formatoFecha(o.fechaIngreso))}
-    ${fila('Cliente', o.nombreCliente)}${fila('Teléfono', o.telefonoCliente)}
-    ${fila('Equipo', `${o.marca} ${o.modelo}`)}${fila('IMEI / serie', o.imei)}
-    ${fila('Accesorios', o.accesoriosDejados)}${fila('Estado físico', o.estadoFisico)}
-    ${textoRevision(o.checklist) ? `<div class="caja" style="font-size:10.5px;"><b>Revisión al recibir:</b> ${escapar(textoRevision(o.checklist))}</div>` : ''}
-    <div class="caja"><b>Falla reportada:</b> ${escapar(o.fallaReportada)}</div>
-    ${o.autorizacionEstado === 2 || (o.lineas || []).length ? fila('Costo estimado', formatoDinero(o.total)) : ''}
-    ${Number(o.totalAnticipos) > 0 ? fila('Anticipo', formatoDinero(o.totalAnticipos)) : ''}
-    ${fila('Fecha prometida', promesa)}
+    ${o.folioLocal && !deGarantia ? `<div class="c">Folio provisional: ${escapar(o.folioLocal)}</div>` : ''}
+    ${deGarantia ? cuerpoGarantia() : cuerpoRecepcion()}
     ${qr}<div class="c" style="font-size:10px;">Sigue tu reparación escaneando el código<br>o en ${escapar(location.host)}/seguimiento<br>(folio y últimos 4 dígitos de tu teléfono)</div>
-    <ol>${CONDICIONES_ORDEN.map(c => `<li>${escapar(c)}</li>`).join('')}</ol>
+    <ol>${condiciones.map(c => `<li>${escapar(c)}</li>`).join('')}</ol>
     <div class="firma">Firma del cliente</div>
     <script>
       // El ancho del papel (58 u 80 mm) se recuerda en este equipo; con 58 mm el ticket se estrecha para que no se corte del lado derecho

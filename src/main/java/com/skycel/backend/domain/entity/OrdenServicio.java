@@ -135,6 +135,14 @@ public class OrdenServicio {
     @Column(name = "fecha_garantia_hasta")
     private LocalDate fechaGarantiaHasta;
 
+    /** Lo que se le aclara al cliente sobre su garantía (qué cubre y qué no). */
+    @Column(name = "garantia_nota", length = 200)
+    private String garantiaNota;
+
+    /** La garantía la puso una persona: al entregar se respeta en lugar de la del catálogo. */
+    @Column(name = "garantia_manual")
+    private Boolean garantiaManual;
+
     /** La venta generada al entregar. */
     @Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
     @ManyToOne(fetch = FetchType.LAZY)

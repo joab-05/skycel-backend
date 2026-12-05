@@ -35,6 +35,7 @@ public class OrdenServicioPublicaResponseDto {
     /** Garantía del trabajo, una vez entregado. */
     private Integer   diasGarantia;
     private LocalDate garantiaHasta;
+    private String    garantiaNota;
     private String    fallaReportada;
     private String    accesorios;
     private String    diagnostico;

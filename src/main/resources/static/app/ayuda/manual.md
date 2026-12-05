@@ -683,13 +683,28 @@ Entra a **Equipos por recoger**: muestra las reparaciones **listas que esperan a
 2. El sistema calcula el total, **descuenta el anticipo** y cobra la diferencia. Se genera la venta y su ticket.
 3. La venta es de la **sucursal que cobra**, pero las refacciones se descuentan del **inventario del taller**, que es donde estaban.
 
+### Garantía de la reparación
+1. Abre la orden y pulsa **Agregar garantía**.
+2. Elige **cuánto dura**: de 7 días a 1 año, o **Otro** y escribe los días. Verás en el momento cuándo vencería.
+3. Si quieres, escribe una **nota** de qué cubre y qué no, o toca una de las sugeridas. **La ve el cliente.**
+4. Pulsa **Guardar garantía**.
+
+- La garantía **empieza a contar el día que se entrega** el equipo. Si no registras ninguna y el servicio del catálogo tiene garantía, se aplica sola al entregar.
+- Con el equipo ya entregado puedes **imprimir el comprobante de garantía** desde la orden. El cliente ve la fecha y la nota en su seguimiento.
+- La puede registrar quien trabaja la orden o quien la atiende en la tienda. Una garantía que el cliente **ya se llevó** solo la cambian o la quitan un **administrador** o el **técnico encargado**.
+- Las órdenes canceladas y las que **no quedaron** no llevan garantía.
+- Al **recibir un equipo**, si ese teléfono o ese IMEI tienen una reparación todavía en garantía, aparece un **aviso amarillo** con la orden anterior.
+
+### Historial de reparaciones
+El **administrador** y el **técnico encargado** ven las órdenes de todas las sucursales, incluidas las entregadas y las canceladas. Entra a **Consultar orden** (en el taller, botón **Historial**), escribe lo que sepas de la orden o toca **Entregadas**, **En garantía** o **Canceladas**.
+
 ### Cancelar una orden
 Una orden se puede **cancelar** antes de entregarse (en JSystem), escribiendo el motivo. Si el cliente había dejado **anticipo**, hay que elegir qué pasa con ese dinero; ninguna opción viene marcada:
 - **Devolver el anticipo al cliente:** el efectivo sale de la caja en ese momento, así que la caja debe estar **abierta**. Lo pagado con tarjeta o transferencia se devuelve por el mismo medio, y a los administradores les llega un aviso para que no se olvide.
 - **Se queda como cargo por revisión:** no se devuelve; se registra una venta de **Revisión y diagnóstico** por el monto del anticipo, que cuenta como ingreso en las ventas y en las finanzas del taller. No entra dinero nuevo al cajón, pero la caja debe estar **abierta**. No cambies el nombre de ese servicio en el catálogo: el sistema lo busca así.
 
 ### Consultar una orden
-**Consultar orden** busca por folio o muestra las más recientes, para decirle al cliente en qué va su equipo.
+**Consultar orden** busca por folio, cliente, teléfono, equipo o IMEI, o muestra las más recientes, para decirle al cliente en qué va su equipo.
 
 ## Corte de Servicios
 

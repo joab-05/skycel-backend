@@ -2107,4 +2107,100 @@ class OrdenServicioServiceTest {
             assertThat(service.consultaPublica("OS-000002", "0001").getMensaje()).contains("cancelada");
         }
     }
+
+    @Nested
+    @DisplayName("garantía puesta a mano")
+    class GarantiaManual {
+
+        private GarantiaOrdenRequestDto garantia(int dias, String nota) {
+            GarantiaOrdenRequestDto d = new GarantiaOrdenRequestDto();
+            d.setDias(dias);
+            d.setNota(nota);
+            return d;
+        }
+
+        @Test
+        @DisplayName("puesta antes de entregar manda sobre la del catálogo y cuenta desde la entrega; el cliente ve la nota")
+        void antesDeEntregar() {
+            int o = orden(linea("SRV-000001", null, null, null));
+            OrdenServicioResponseDto puesta = service.ponerGarantia(o, garantia(90, " No cubre humedad "), "abigail");
+            assertThat(puesta.getDiasGarantia()).isEqualTo(90);
+            assertThat(puesta.getFechaGarantiaHasta()).isNull();
+            assertThat(puesta.getGarantiaNota()).isEqualTo("No cubre humedad");
+
+            hastaLista(o);
+            OrdenServicioResponseDto entregada = service.entregar(o, entrega(1), "abigail");
+
+            assertThat(entregada.getDiasGarantia()).isEqualTo(90);                       // no los 30 de la pantalla
+            assertThat(entregada.getFechaGarantiaHasta()).isEqualTo(LocalDate.now().plusDays(90));
+            assertThat(service.consultaPublica("OS-000001", "0001").getGarantiaNota()).isEqualTo("No cubre humedad");
+        }
+
+        @Test
+        @DisplayName("en una orden entregada cuenta desde la entrega y ya solo la cambia un administrador o el técnico encargado")
+        void despuesDeEntregar() {
+            mServicio.setDiasGarantia(null);
+            int o = orden(linea("SRV-000001", null, null, null));
+            hastaLista(o);
+            service.entregar(o, entrega(1), "abigail");
+            ordenes.get(o).setFechaEntrega(LocalDateTime.now().minusDays(10));
+
+            OrdenServicioResponseDto r = service.ponerGarantia(o, garantia(30, null), "yamilet");
+
+            assertThat(r.getFechaGarantiaHasta()).isEqualTo(LocalDate.now().plusDays(20));
+            assertThatThrownBy(() -> service.ponerGarantia(o, garantia(365, null), "abigail"))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("técnico encargado");
+            assertThatThrownBy(() -> service.quitarGarantia(o, "abigail"))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("técnico encargado");
+            assertThat(service.ponerGarantia(o, garantia(60, null), "luis.tecnico").getFechaGarantiaHasta())
+                    .isEqualTo(LocalDate.now().plusDays(50));
+        }
+
+        @Test
+        @DisplayName("al quitarla de una orden abierta vuelve a aplicar la del catálogo")
+        void quitar() {
+            int o = orden(linea("SRV-000001", null, null, null));
+            service.ponerGarantia(o, garantia(7, "Solo la pantalla"), "abigail");
+
+            OrdenServicioResponseDto r = service.quitarGarantia(o, "abigail");
+
+            assertThat(r.getDiasGarantia()).isNull();
+            assertThat(r.getGarantiaNota()).isNull();
+            hastaLista(o);
+            assertThat(service.entregar(o, entrega(1), "abigail").getDiasGarantia()).isEqualTo(30);
+        }
+
+        @Test
+        @DisplayName("no se pone en una orden cancelada ni la da quien no atiende esa sucursal")
+        void rechazos() {
+            int o = orden();
+            assertThatThrownBy(() -> service.ponerGarantia(o, garantia(30, null), "guillermo"))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .extracting(e -> ((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+            CancelarOrdenRequestDto cancelar = new CancelarOrdenRequestDto();
+            cancelar.setMotivo("El cliente ya no la quiere");
+            service.cancelar(o, cancelar, "abigail");
+            assertThatThrownBy(() -> service.ponerGarantia(o, garantia(30, null), "abigail"))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("cancelada");
+        }
+
+        @Test
+        @DisplayName("las vigentes se buscan por IMEI o teléfono; sin datos suficientes no se consulta")
+        void vigentes() {
+            assertThat(service.garantiasVigentes("123", "  ")).isEmpty();
+            verify(ordenRepository, never()).enGarantia(any(), any(), any());
+
+            int o = orden(linea("SRV-000001", null, null, null));
+            ordenes.get(o).setImei("356789012345678");
+            service.ponerGarantia(o, garantia(30, "Solo pantalla"), "abigail");
+            when(ordenRepository.enGarantia(any(), eq("356789012345678"), eq("7571200001")))
+                    .thenReturn(List.of(ordenes.get(o)));
+
+            List<GarantiaVigenteDto> r = service.garantiasVigentes("757-120-0001", "356789012345678");
+
+            assertThat(r).hasSize(1);
+            assertThat(r.get(0).mismoEquipo()).isTrue();
+            assertThat(r.get(0).nota()).isEqualTo("Solo pantalla");
+        }
+    }
 }

@@ -63,4 +63,9 @@ public interface OrdenServicioRepository extends JpaRepository<OrdenServicio, In
     @Query("SELECT o FROM OrdenServicio o WHERE o.tecnico.idusuario = :idTecnico AND o.estado IN (1, 2, 3) " +
            "ORDER BY o.fechaPromesa ASC, o.idorden ASC")
     List<OrdenServicio> abiertasDelTecnico(Integer idTecnico);
+
+    /** Reparaciones entregadas que siguen en garantía, del mismo equipo (IMEI) o del mismo teléfono de cliente. */
+    @Query("SELECT o FROM OrdenServicio o LEFT JOIN o.cliente c WHERE o.estado = 4 AND o.fechaGarantiaHasta >= :hoy " +
+           "AND (o.imei = :imei OR c.telefono = :telefono) ORDER BY o.fechaGarantiaHasta DESC")
+    List<OrdenServicio> enGarantia(java.time.LocalDate hoy, String imei, String telefono);
 }

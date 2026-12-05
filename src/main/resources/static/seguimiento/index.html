@@ -152,6 +152,7 @@
             ${o.fechaLista ? `<dt>Listo desde</dt><dd>${fecha(o.fechaLista)}</dd>` : ''}
             ${o.fechaEntrega ? `<dt>Entregado</dt><dd>${fecha(o.fechaEntrega)}</dd>` : ''}
             ${o.garantiaHasta ? `<dt>Garantía hasta</dt><dd>${fecha(o.garantiaHasta)}</dd>` : ''}
+            ${o.garantiaNota ? `<dt>Tu garantía</dt><dd>${esc(o.garantiaNota)}</dd>` : ''}
           </dl>
         </div>
         ${importes(o)}

@@ -605,7 +605,7 @@ public class OrdenServicioService {
                 orden.getTienda().getUbicacion(), orden.getCliente().getNombreCompleto(), orden.getMarca() + " " + orden.getModelo(),
                 orden.getFolio(), orden.getDiagnostico(), total, orden.getAutorizacionTotalPrevio(), pagado, saldo,
                 orden.getFechaPromesaHora(), orden.getFechaPromesa(), orden.getFechaLista(), orden.getDiasGarantia(), orden.getFechaGarantiaHasta(),
-                base + "/seguimiento/?f=" + orden.getFolio(), orden.getEsperaMotivo(), motivoNoQuedo(orden));
+                base + "/seguimiento/?f=" + orden.getFolio(), orden.getEsperaMotivo(), motivoNoQuedo(orden), orden.getGarantiaNota());
         String texto = OrdenAvisos.texto(tipo, datos);
         registrar(orden, usuario, "Aviso por WhatsApp al cliente: " + tipo.etiqueta());
         if (tipo == OrdenAvisos.Tipo.RECORDATORIO) {
@@ -924,8 +924,10 @@ public class OrdenServicioService {
         orden.setFechaEntrega(LocalDateTime.now());
         orden.setCodigoDesbloqueo(null);   // ya no hace falta y no se debe quedar guardado
 
-        int dias = lineas.stream().map(l -> l.getProductoMaster().getDiasGarantia()).filter(Objects::nonNull)
-                .max(Integer::compare).orElse(0);
+        // Una garantía puesta a mano manda sobre la del catálogo; si la reparación no quedó, la de mano ya no aplica
+        if (orden.getNoQuedoMotivo() != null && Boolean.TRUE.equals(orden.getGarantiaManual())) borrarGarantia(orden);
+        int dias = Boolean.TRUE.equals(orden.getGarantiaManual()) && orden.getDiasGarantia() != null ? orden.getDiasGarantia()
+                : lineas.stream().map(l -> l.getProductoMaster().getDiasGarantia()).filter(Objects::nonNull).max(Integer::compare).orElse(0);
         if (dias > 0) {
             orden.setDiasGarantia(dias);
             orden.setFechaGarantiaHasta(LocalDate.now().plusDays(dias));
@@ -979,6 +981,7 @@ public class OrdenServicioService {
         orden.setEstado(ENTREGADA);
         orden.setFechaEntrega(LocalDateTime.now());
         orden.setCodigoDesbloqueo(null);   // ya no hace falta y no se debe quedar guardado
+        borrarGarantia(orden);             // no hay trabajo que garantizar
         registrar(orden, usuario, "Equipo entregado SIN REPARAR y sin cobro (no se generó venta)"
                 + (devuelto.signum() > 0 ? ". Anticipo devuelto en efectivo: $" + devuelto : "")
                 + (pagado.subtract(devuelto).signum() > 0 ? ". Anticipo no efectivo por $" + pagado.subtract(devuelto) + ": devolverlo por el mismo medio" : "")
@@ -1074,6 +1077,89 @@ public class OrdenServicioService {
         notificacionService.notificarTienda(orden.getTienda().getCodti(), "ORDEN_AVANCE",
                 "Orden " + orden.getFolio() + " (" + orden.getMarca() + " " + orden.getModelo() + "): " + mensaje,
                 "#/orden/" + orden.getIdorden());
+    }
+
+    // ── Garantía del trabajo ─────────────────────────────────────────────────
+
+    /**
+     * Pone (o cambia) la garantía de una reparación. Antes de entregar empieza a contar el día de la entrega; en una orden
+     * ya entregada cuenta desde la fecha en que se entregó.
+     */
+    @Transactional
+    public OrdenServicioResponseDto ponerGarantia(Integer id, GarantiaOrdenRequestDto dto, String username) {
+        Usuario usuario = usuarioPorUsername(username);
+        OrdenServicio orden = orden(id);
+        exigirPuedeDarGarantia(usuario, orden);
+
+        Integer antes = orden.getDiasGarantia();
+        String nota = trimOrNull(dto.getNota());
+        orden.setDiasGarantia(dto.getDias());
+        orden.setGarantiaNota(nota);
+        orden.setGarantiaManual(true);
+        orden.setFechaGarantiaHasta(orden.getEstado() == ENTREGADA ? orden.getFechaEntrega().toLocalDate().plusDays(dto.getDias()) : null);
+        registrar(orden, usuario, (antes == null ? "Garantía registrada: " : "Garantía cambiada de " + antes + " a ") + dto.getDias()
+                + (dto.getDias() == 1 ? " día" : " días")
+                + (orden.getFechaGarantiaHasta() != null ? ", hasta " + orden.getFechaGarantiaHasta() : ", a partir de la entrega")
+                + (nota != null ? ". Nota: " + nota : ""));
+        return toDto(ordenRepository.save(orden));
+    }
+
+    /** Quita la garantía. Si la orden sigue abierta, al entregar vuelve a aplicar la del catálogo (si el servicio tiene). */
+    @Transactional
+    public OrdenServicioResponseDto quitarGarantia(Integer id, String username) {
+        Usuario usuario = usuarioPorUsername(username);
+        OrdenServicio orden = orden(id);
+        exigirPuedeDarGarantia(usuario, orden);
+        if (orden.getDiasGarantia() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La orden " + orden.getFolio() + " no tiene garantía que quitar.");
+        }
+        Integer antes = orden.getDiasGarantia();
+        borrarGarantia(orden);
+        registrar(orden, usuario, "Se quitó la garantía de " + antes + (antes == 1 ? " día" : " días"));
+        return toDto(ordenRepository.save(orden));
+    }
+
+    private void borrarGarantia(OrdenServicio orden) {
+        orden.setDiasGarantia(null);
+        orden.setFechaGarantiaHasta(null);
+        orden.setGarantiaNota(null);
+        orden.setGarantiaManual(null);
+    }
+
+    /**
+     * La registra quien trabaja la orden o quien la atiende en la tienda. Una garantía que el cliente ya se llevó (orden
+     * entregada) solo la cambian o quitan un administrador o el técnico encargado.
+     */
+    private void exigirPuedeDarGarantia(Usuario u, OrdenServicio o) {
+        if (!puedeTrabajarTaller(u, o) && !puedeGestionarTienda(u, o.getTienda().getCodti())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tiene acceso a la orden " + o.getFolio() + ".");
+        }
+        if (o.getEstado() == CANCELADA) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La orden " + o.getFolio() + " está cancelada: no lleva garantía.");
+        }
+        if (o.getNoQuedoMotivo() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La reparación de la orden " + o.getFolio()
+                    + " no quedó: no hay un trabajo que garantizar.");
+        }
+        if (o.getEstado() == ENTREGADA && o.getFechaGarantiaHasta() != null && !(esSuperior(u) || esTecnicoEncargado(u))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "El cliente ya se llevó esta garantía: solo un administrador o el técnico encargado la cambian o la quitan.");
+        }
+    }
+
+    /** Reparaciones todavía en garantía del equipo (por IMEI) o del cliente (por teléfono), para avisarlo al recibir. */
+    @Transactional(readOnly = true)
+    public List<GarantiaVigenteDto> garantiasVigentes(String telefono, String imei) {
+        String tel = telefono == null ? "" : telefono.replaceAll("\\D", "");
+        String serie = trimOrNull(imei);
+        String telBuscado = tel.length() >= 7 ? tel : null;
+        String serieBuscada = serie != null && serie.length() >= 5 ? serie : null;
+        if (telBuscado == null && serieBuscada == null) return List.of();
+        return ordenRepository.enGarantia(LocalDate.now(), serieBuscada, telBuscado).stream()
+                .map(o -> new GarantiaVigenteDto(o.getIdorden(), o.getFolio(), o.getMarca() + " " + o.getModelo(), o.getTienda().getNombre(),
+                        o.getFechaEntrega(), o.getDiasGarantia(), o.getFechaGarantiaHasta(), o.getGarantiaNota(),
+                        serieBuscada != null && serieBuscada.equalsIgnoreCase(o.getImei())))
+                .collect(Collectors.toList());
     }
 
     // ── Consultas ────────────────────────────────────────────────────────────
@@ -1195,6 +1281,7 @@ public class OrdenServicioService {
                 .fechaIngreso(o.getFechaIngreso()).fechaPromesa(o.getFechaPromesa()).fechaPromesaHora(o.getFechaPromesaHora())
                 .fechaLista(o.getFechaLista()).fechaEntrega(o.getFechaEntrega())
                 .diasGarantia(entregada ? o.getDiasGarantia() : null).garantiaHasta(entregada ? o.getFechaGarantiaHasta() : null)
+                .garantiaNota(entregada && o.getFechaGarantiaHasta() != null ? o.getGarantiaNota() : null)
                 .avance(avance)
                 .build();
     }
@@ -1650,7 +1737,7 @@ public class OrdenServicioService {
                 .noQuedoDetalle(o.getNoQuedoDetalle()).noQuedoFecha(o.getNoQuedoFecha()).noQuedoPor(o.getNoQuedoPor())
                 .folioLocal(o.getFolioLocal()).fechaIngreso(o.getFechaIngreso()).fechaPromesa(o.getFechaPromesa()).horasEstimadas(o.getHorasEstimadas()).fechaPromesaHora(o.getFechaPromesaHora())
                 .fechaLista(o.getFechaLista()).fechaRegresoTienda(o.getFechaRegresoTienda()).regresoPendiente(regresoPendiente(o)).fechaEntrega(o.getFechaEntrega())
-                .diasGarantia(o.getDiasGarantia()).fechaGarantiaHasta(o.getFechaGarantiaHasta())
+                .diasGarantia(o.getDiasGarantia()).fechaGarantiaHasta(o.getFechaGarantiaHasta()).garantiaNota(o.getGarantiaNota())
                 .idventa(o.getVenta() != null ? o.getVenta().getIdventa() : null)
                 .motivoCancelacion(o.getMotivoCancelacion())
                 .total(total).totalAnticipos(pagado).saldo(saldo)

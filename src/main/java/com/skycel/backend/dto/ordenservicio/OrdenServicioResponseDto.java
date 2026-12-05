@@ -55,6 +55,7 @@ public class OrdenServicioResponseDto {
     private LocalDateTime fechaEntrega;
     private Integer       diasGarantia;
     private LocalDate     fechaGarantiaHasta;
+    private String        garantiaNota;
 
     /** La venta generada al entregar. */
     private Integer idventa;

@@ -16,7 +16,7 @@ class OrdenAvisosTest {
         return new OrdenAvisos.Datos("Skycel", "Zócalo", "7571234567", "Calle Hidalgo 12", "SOFIA RAMIREZ", "Samsung A54", "OS-000123",
                 "pantalla rota y batería hinchada", new BigDecimal("1450"), new BigDecimal("1200"), new BigDecimal("300"), new BigDecimal("1150"),
                 LocalDateTime.of(2026, 11, 3, 17, 30), null, LocalDateTime.of(2026, 11, 2, 12, 0), 30, LocalDate.of(2026, 12, 2),
-                "https://skycelsys.ddns.net/seguimiento/?f=OS-000123", "pantalla original del proveedor", "daño en la placa: ya no enciende");
+                "https://skycelsys.ddns.net/seguimiento/?f=OS-000123", "pantalla original del proveedor", "daño en la placa: ya no enciende", "no cubre humedad");
     }
 
     @Test

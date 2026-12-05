@@ -3,7 +3,7 @@
  * sin conexión; los datos (todo /api/...) siempre van a la red — nunca se sirven de la caché, para no mostrar
  * información vieja o mandar peticiones fuera de línea que parezcan haber funcionado.
  */
-const CACHE = 'skycel-app-v83';
+const CACHE = 'skycel-app-v84';
 const ARCHIVOS = [
   '/app', '/app/',
   '/app/index.html',
@@ -27,6 +27,7 @@ const ARCHIVOS = [
   '/app/js/editararticulos.js',
   '/app/js/precios.js',
   '/app/js/ajusteexistencias.js',
+  '/app/js/garantiaorden.js',
   '/app/js/app.js',
   '/app/ayuda/manual.md',
   '/app/icons/icon-192.png',

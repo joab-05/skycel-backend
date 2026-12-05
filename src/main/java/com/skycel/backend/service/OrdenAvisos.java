@@ -32,7 +32,8 @@ public final class OrdenAvisos {
                         String nombreCliente, String equipo, String folio, String diagnostico,
                         BigDecimal total, BigDecimal totalAnterior, BigDecimal anticipos, BigDecimal saldo,
                         LocalDateTime fechaPromesaHora, LocalDate fechaPromesa, LocalDateTime fechaLista,
-                        Integer diasGarantia, LocalDate garantiaHasta, String enlace, String esperaMotivo, String noQuedoMotivo) {}
+                        Integer diasGarantia, LocalDate garantiaHasta, String enlace, String esperaMotivo, String noQuedoMotivo,
+                        String garantiaNota) {}
 
     private static final Locale MX = Locale.forLanguageTag("es-MX");
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", MX);
@@ -98,8 +99,12 @@ public final class OrdenAvisos {
                 t.append("Gracias por confiar en nosotros: ya entregamos tu ").append(d.equipo()).append(" (folio ").append(d.folio()).append(").");
                 if (d.garantiaHasta() != null) {
                     t.append(" Tu reparación tiene garantía");
-                    if (d.diasGarantia() != null) t.append(" de ").append(d.diasGarantia()).append(" días");
+                    if (d.diasGarantia() != null) t.append(" de ").append(d.diasGarantia()).append(d.diasGarantia() == 1 ? " día" : " días");
                     t.append(", hasta el ").append(d.garantiaHasta().format(FECHA_LARGA)).append(".");
+                    if (d.garantiaNota() != null && !d.garantiaNota().isBlank()) {
+                        String nota = d.garantiaNota().trim();
+                        t.append(" Nota de tu garantía: ").append(nota).append(nota.endsWith(".") ? "" : ".");
+                    }
                 }
                 t.append(" Cualquier duda, aquí estamos.");
             }
