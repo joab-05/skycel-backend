@@ -40,10 +40,10 @@ function insigniaGarantia(o) {
 
 function puedeDarGarantia(o) {
   const s = Sesion.obtener();
-  if (o.estado === 5 || o.noQuedoMotivo) return false;
-  if (!Sesion.tiene('ORDEN_RECIBIR', 'TALLER_TRABAJAR')) return false;
-  // la que el cliente ya se llevó solo la cambian la administración o el técnico encargado
-  return !(o.estado === 4 && o.fechaGarantiaHasta) || SUPERIOR.includes(s.rol) || s.tecnicoEncargado;
+  if (o.estado === 5 || o.noQuedoMotivo || !Sesion.tiene('TALLER_TRABAJAR')) return false;
+  if (SUPERIOR.includes(s.rol) || s.tecnicoEncargado) return true;
+  // su técnico (el mostrador no); la que el cliente ya se llevó ya no la cambia él
+  return s.rol === 'TECNICO' && o.idTecnico === s.idusuario && !(o.estado === 4 && o.fechaGarantiaHasta);
 }
 
 function tarjetaGarantiaOrden(o) {

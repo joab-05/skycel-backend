@@ -1125,12 +1125,13 @@ public class OrdenServicioService {
     }
 
     /**
-     * La registra quien trabaja la orden o quien la atiende en la tienda. Una garantía que el cliente ya se llevó (orden
-     * entregada) solo la cambian o quitan un administrador o el técnico encargado.
+     * La asigna quien trabaja la orden (su técnico, el técnico encargado o un administrador), no el personal de mostrador.
+     * Una garantía que el cliente ya se llevó (orden entregada) solo la cambian o quitan un administrador o el técnico encargado.
      */
     private void exigirPuedeDarGarantia(Usuario u, OrdenServicio o) {
-        if (!puedeTrabajarTaller(u, o) && !puedeGestionarTienda(u, o.getTienda().getCodti())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tiene acceso a la orden " + o.getFolio() + ".");
+        if (!puedeTrabajarTaller(u, o)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "La garantía de la orden " + o.getFolio()
+                    + " la asigna su técnico, el técnico encargado o un administrador.");
         }
         if (o.getEstado() == CANCELADA) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La orden " + o.getFolio() + " está cancelada: no lleva garantía.");

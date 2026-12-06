@@ -355,7 +355,7 @@ public class OrdenServicioController {
             description = "Días de garantía y nota opcional. Cuenta desde la entrega.")
     @SecurityRequirement(name = "Bearer Authentication")
     @PutMapping("/{id}/garantia")
-    @PreAuthorize("@permisos.tiene('ORDEN_RECIBIR') or @permisos.tiene('TALLER_TRABAJAR')")
+    @PreAuthorize("@permisos.tiene('TALLER_TRABAJAR')")
     public ResponseEntity<StandardApiResponse<OrdenServicioResponseDto>> ponerGarantia(
             @PathVariable Integer id, @Valid @RequestBody GarantiaOrdenRequestDto request, @AuthenticationPrincipal UserDetails user) {
         return ResponseEntityBuilder.updated(ordenService.ponerGarantia(id, request, user.getUsername()), "orden de servicio");
@@ -364,7 +364,7 @@ public class OrdenServicioController {
     @Operation(summary = "Quitar la garantía de la reparación")
     @SecurityRequirement(name = "Bearer Authentication")
     @DeleteMapping("/{id}/garantia")
-    @PreAuthorize("@permisos.tiene('ORDEN_RECIBIR') or @permisos.tiene('TALLER_TRABAJAR')")
+    @PreAuthorize("@permisos.tiene('TALLER_TRABAJAR')")
     public ResponseEntity<StandardApiResponse<OrdenServicioResponseDto>> quitarGarantia(
             @PathVariable Integer id, @AuthenticationPrincipal UserDetails user) {
         return ResponseEntityBuilder.updated(ordenService.quitarGarantia(id, user.getUsername()), "orden de servicio");

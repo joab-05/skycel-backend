@@ -2129,7 +2129,7 @@ class OrdenServicioServiceTest {
         @DisplayName("puesta antes de entregar manda sobre la del catálogo y cuenta desde la entrega; el cliente ve la nota")
         void antesDeEntregar() {
             int o = orden(linea("SRV-000001", null, null, null));
-            OrdenServicioResponseDto puesta = service.ponerGarantia(o, garantia(90, " No cubre humedad "), "abigail");
+            OrdenServicioResponseDto puesta = service.ponerGarantia(o, garantia(90, " No cubre humedad "), "juan.perez");
             assertThat(puesta.getDiasGarantia()).isEqualTo(90);
             assertThat(puesta.getFechaGarantiaHasta()).isNull();
             assertThat(puesta.getGarantiaNota()).isEqualTo("No cubre humedad");
@@ -2151,13 +2151,13 @@ class OrdenServicioServiceTest {
             service.entregar(o, entrega(1), "abigail");
             ordenes.get(o).setFechaEntrega(LocalDateTime.now().minusDays(10));
 
-            OrdenServicioResponseDto r = service.ponerGarantia(o, garantia(30, null), "yamilet");
+            OrdenServicioResponseDto r = service.ponerGarantia(o, garantia(30, null), "juan.perez");
 
             assertThat(r.getFechaGarantiaHasta()).isEqualTo(LocalDate.now().plusDays(20));
-            assertThatThrownBy(() -> service.ponerGarantia(o, garantia(365, null), "abigail"))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("técnico encargado");
-            assertThatThrownBy(() -> service.quitarGarantia(o, "abigail"))
-                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("técnico encargado");
+            assertThatThrownBy(() -> service.ponerGarantia(o, garantia(365, null), "juan.perez"))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("ya se llevó");
+            assertThatThrownBy(() -> service.quitarGarantia(o, "juan.perez"))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("ya se llevó");
             assertThat(service.ponerGarantia(o, garantia(60, null), "luis.tecnico").getFechaGarantiaHasta())
                     .isEqualTo(LocalDate.now().plusDays(50));
         }
@@ -2166,9 +2166,9 @@ class OrdenServicioServiceTest {
         @DisplayName("al quitarla de una orden abierta se entrega sin garantía")
         void quitar() {
             int o = orden(linea("SRV-000001", null, null, null));
-            service.ponerGarantia(o, garantia(7, "Solo la pantalla"), "abigail");
+            service.ponerGarantia(o, garantia(7, "Solo la pantalla"), "juan.perez");
 
-            OrdenServicioResponseDto r = service.quitarGarantia(o, "abigail");
+            OrdenServicioResponseDto r = service.quitarGarantia(o, "juan.perez");
 
             assertThat(r.getDiasGarantia()).isNull();
             assertThat(r.getGarantiaNota()).isNull();
@@ -2177,16 +2177,26 @@ class OrdenServicioServiceTest {
         }
 
         @Test
-        @DisplayName("no se pone en una orden cancelada ni la da quien no atiende esa sucursal")
+        @DisplayName("solo la asignan su técnico, el técnico encargado o un administrador: ni el mostrador ni otro técnico")
+        void soloElTecnico() {
+            int o = orden(linea("SRV-000001", null, null, null));
+            for (String quien : List.of("abigail", "yamilet", "guillermo", "ana.lopez")) {
+                assertEstado(HttpStatus.FORBIDDEN, () -> service.ponerGarantia(o, garantia(30, null), quien));
+                assertEstado(HttpStatus.FORBIDDEN, () -> service.quitarGarantia(o, quien));
+            }
+            assertThat(service.ponerGarantia(o, garantia(7, null), "juan.perez").getDiasGarantia()).isEqualTo(7);
+            assertThat(service.ponerGarantia(o, garantia(15, null), "luis.tecnico").getDiasGarantia()).isEqualTo(15);
+            assertThat(service.ponerGarantia(o, garantia(30, null), "root").getDiasGarantia()).isEqualTo(30);
+        }
+
+        @Test
+        @DisplayName("no se pone en una orden cancelada")
         void rechazos() {
             int o = orden();
-            assertThatThrownBy(() -> service.ponerGarantia(o, garantia(30, null), "guillermo"))
-                    .isInstanceOf(ResponseStatusException.class)
-                    .extracting(e -> ((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
             CancelarOrdenRequestDto cancelar = new CancelarOrdenRequestDto();
             cancelar.setMotivo("El cliente ya no la quiere");
             service.cancelar(o, cancelar, "abigail");
-            assertThatThrownBy(() -> service.ponerGarantia(o, garantia(30, null), "abigail"))
+            assertThatThrownBy(() -> service.ponerGarantia(o, garantia(30, null), "luis.tecnico"))
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("cancelada");
         }
 
@@ -2198,7 +2208,7 @@ class OrdenServicioServiceTest {
 
             int o = orden(linea("SRV-000001", null, null, null));
             ordenes.get(o).setImei("356789012345678");
-            service.ponerGarantia(o, garantia(30, "Solo pantalla"), "abigail");
+            service.ponerGarantia(o, garantia(30, "Solo pantalla"), "juan.perez");
             when(ordenRepository.enGarantia(any(), eq("356789012345678"), eq("7571200001")))
                     .thenReturn(List.of(ordenes.get(o)));
 
