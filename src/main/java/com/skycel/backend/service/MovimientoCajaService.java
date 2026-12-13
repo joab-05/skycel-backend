@@ -39,6 +39,7 @@ import java.util.stream.Collectors;
 
 import static com.skycel.backend.service.MotivoCajaService.ABONO_CUENTA;
 import static com.skycel.backend.service.MotivoCajaService.EFECTIVO_SUCURSAL;
+import static com.skycel.backend.service.MotivoCajaService.RETIRO_CIERRE;
 import static com.skycel.backend.service.MotivoCajaService.TRASLADO_BODEGA;
 import static com.skycel.backend.service.MotivoCajaService.ANTICIPO_SERVICIO;
 import static com.skycel.backend.service.MotivoCajaService.CANCELACION_VENTA;
@@ -88,7 +89,9 @@ public class MovimientoCajaService {
     @Transactional
     public MovimientoCaja registrarDeTurno(Caja caja, Usuario usuario, String nombreMotivo, BigDecimal monto, String observaciones,
                                            java.time.LocalDateTime fecha) {
-        return guardar(caja, usuario, null, motivoSistema(nombreMotivo), monto, observaciones, null, fecha);
+        MovimientoCaja guardado = guardar(caja, usuario, null, motivoSistema(nombreMotivo), monto, observaciones, null, fecha);
+        sincronizarTraslado(guardado);   // el retiro por cierre de caja también se lleva a la bodega
+        return guardado;
     }
 
     // ── Movimientos manuales ─────────────────────────────────────────────────
@@ -207,12 +210,13 @@ public class MovimientoCajaService {
     // ── Traslado a bodega: sale de la sucursal y entra solo a la caja de la bodega ──
 
     /**
-     * Deja la entrada «Efectivo de sucursal» de la bodega al día con un movimiento: si es un «Traslado a bodega» la crea (o ajusta su
-     * monto); si ya no lo es (se corrigió su motivo) quita la entrada que había. Es idempotente.
+     * Deja la entrada «Efectivo de sucursal» de la bodega al día con un movimiento: si es un «Traslado a bodega» o un «Retiro por
+     * cierre de caja» (el efectivo del cierre también se lleva a la bodega) la crea (o ajusta su monto); si ya no lo es (se corrigió
+     * su motivo) quita la entrada que había. Es idempotente.
      */
     private void sincronizarTraslado(MovimientoCaja m) {
         Optional<MovimientoCaja> espejo = movimientoCajaRepository.findFirstByIdmovRefAndMotivo_Nombre(m.getIdmovimiento(), EFECTIVO_SUCURSAL);
-        if (!TRASLADO_BODEGA.equals(m.getMotivo().getNombre())) {
+        if (!llevaEfectivoALaBodega(m)) {
             espejo.ifPresent(movimientoCajaRepository::delete);
             return;
         }
@@ -235,9 +239,15 @@ public class MovimientoCajaService {
                 m.getIdmovimiento(), m.getFechaMov());
     }
 
+    /** Un traslado a bodega y el retiro por cierre de caja sacan efectivo de la sucursal que entra a la caja de la bodega. */
+    private static boolean llevaEfectivoALaBodega(MovimientoCaja m) {
+        String nombre = m.getMotivo().getNombre();
+        return TRASLADO_BODEGA.equals(nombre) || RETIRO_CIERRE.equals(nombre);
+    }
+
     private static String textoDelTraslado(MovimientoCaja m) {
         String nota = m.getObservaciones() != null && !m.getObservaciones().isBlank() ? " · " + m.getObservaciones().trim() : "";
-        String texto = "Traslado desde " + m.getCaja().getTienda().getNombre() + " (" + m.getCaja().getNombreCaja() + ", movimiento #" + m.getIdmovimiento() + ")" + nota;
+        String texto = (RETIRO_CIERRE.equals(m.getMotivo().getNombre()) ? "Retiro por cierre desde " : "Traslado desde ") + m.getCaja().getTienda().getNombre() + " (" + m.getCaja().getNombreCaja() + ", movimiento #" + m.getIdmovimiento() + ")" + nota;
         return texto.length() <= 250 ? texto : texto.substring(0, 247) + "...";
     }
 

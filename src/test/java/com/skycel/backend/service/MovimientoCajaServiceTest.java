@@ -133,6 +133,32 @@ class MovimientoCajaServiceTest {
     }
 
     @Test
+    @DisplayName("el retiro por cierre de caja también entra como «Efectivo de sucursal» en la caja de Administración; el de la caja de Administración no se duplica")
+    void retiroPorCierreEntraALaCajaDeAdministracion() {
+        conTraslados();
+        CatMotivo retiroCierre = CatMotivo.builder().idmotivo(22).nombre("Retiro por cierre de caja").tipoMov((byte) 2).catSat((byte) 4).activo(true).build();
+        lenient().when(catMotivoRepository.findByNombre("Retiro por cierre de caja")).thenReturn(Optional.of(retiroCierre));
+        java.time.LocalDateTime hora = java.time.LocalDateTime.of(2026, 12, 12, 20, 0);
+
+        service.registrarDeTurno(caja, encargado, "Retiro por cierre de caja", new BigDecimal("1200.00"), "Cierre de caja · turno #5", hora);
+
+        ArgumentCaptor<MovimientoCaja> cap = ArgumentCaptor.forClass(MovimientoCaja.class);
+        verify(movimientoCajaRepository, times(2)).save(cap.capture());
+        MovimientoCaja salida = cap.getAllValues().get(0), entrada = cap.getAllValues().get(1);
+        assertThat(salida.getCaja()).isSameAs(caja);
+        assertThat(entrada.getCaja()).isSameAs(cajaAdmin);
+        assertThat(entrada.getMotivo().getNombre()).isEqualTo("Efectivo de sucursal");
+        assertThat(entrada.getMonto()).isEqualByComparingTo("1200.00");
+        assertThat(entrada.getFechaMov()).isEqualTo(hora);
+        assertThat(entrada.getObservaciones()).contains("Retiro por cierre desde Zocalo");
+
+        // El retiro de la propia caja de Administración no se copia a sí misma
+        org.mockito.Mockito.clearInvocations(movimientoCajaRepository);
+        service.registrarDeTurno(cajaAdmin, admin, "Retiro por cierre de caja", new BigDecimal("500.00"), "Cierre", hora);
+        verify(movimientoCajaRepository, times(1)).save(any(MovimientoCaja.class));
+    }
+
+    @Test
     @DisplayName("sin caja de Administración ni de bodega: el traslado se registra igual y se avisa a los administradores")
     void trasladoSinCajaDestino() {
         conTraslados();
