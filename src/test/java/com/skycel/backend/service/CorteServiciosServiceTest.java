@@ -136,11 +136,11 @@ class CorteServiciosServiceTest {
     }
 
     @Test
-    @DisplayName("el efectivo entregado a Bodega se guarda aparte: no suma a los importes ni a la ganancia y se compara con el traslado de la caja")
+    @DisplayName("el efectivo entregado a Bodega se guarda aparte: no suma a los importes ni a la ganancia y se compara con lo que la caja entregó a Bodega (traslados y retiros por cierre)")
     void efectivoBodegaNoSumaYSeCompara() {
         LocalDate dia = LocalDate.of(2026, 12, 10);
         // Se mide el día local: de las 06:00 UTC de ese día a las 06:00 UTC del siguiente
-        org.mockito.Mockito.when(movimientoCajaRepository.totalSalidasDeMotivo(2, "Traslado a bodega",
+        org.mockito.Mockito.when(movimientoCajaRepository.totalSalidasDeMotivos(2, List.of("Traslado a bodega", "Retiro por cierre de caja"),
                 dia.atStartOfDay().plusHours(6), dia.plusDays(1).atStartOfDay().plusHours(6))).thenReturn(new BigDecimal("2500"));
         CorteServiciosRequestDto dto = corte(linea(1, 40, "3200"));
         dto.setFecha(dia);

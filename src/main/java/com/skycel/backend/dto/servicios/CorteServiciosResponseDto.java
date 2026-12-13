@@ -36,7 +36,7 @@ public class CorteServiciosResponseDto {
     private BigDecimal totalDiferencia;
     /** Efectivo que se entregó a Bodega ese día según el corte (null si no se capturó). No suma a los totales. */
     private BigDecimal efectivoBodega;
-    /** Lo que la caja de la sucursal registró ese día como «Traslado a bodega», para compararlo con lo capturado. */
+    /** Lo que la caja de la sucursal entregó a Bodega ese día («Traslado a bodega» y retiros por cierre de caja), para compararlo con lo capturado. */
     private BigDecimal trasladoEnCaja;
     private List<LineaDto> lineas;
 

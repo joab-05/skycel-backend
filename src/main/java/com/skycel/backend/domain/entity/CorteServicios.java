@@ -42,7 +42,7 @@ public class CorteServicios {
 
     /**
      * Cuánto efectivo se entregó a Bodega ese día. Es solo un control: no entra en los importes ni en la ganancia de los
-     * servicios. Se compara con lo que la caja registró como «Traslado a bodega» para encontrar errores en cualquiera de los dos.
+     * servicios. Se compara con lo que la caja entregó a Bodega («Traslado a bodega» y retiro por cierre de caja) para encontrar errores en cualquiera de los dos.
      */
     @Column(name = "efectivo_bodega", precision = 12, scale = 2)
     private java.math.BigDecimal efectivoBodega;

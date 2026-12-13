@@ -109,7 +109,7 @@ function dibujarCorteServicios(cont, tipos, corte, codti, fecha, puedeConfirmar,
         <label>Efectivo entregado a Bodega</label>
         <input id="sv-bodega" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" value="${num(corte?.efectivoBodega)}" ${editable ? '' : 'disabled'}>
         <div id="sv-bodega-aviso" class="ayuda"></div>
-        <div class="ayuda">Solo es un control: no suma a los saldos ni a la ganancia. Se compara con lo que la caja registró como «Traslado a bodega» ese día.</div>
+        <div class="ayuda">Solo es un control: no suma a los saldos ni a la ganancia. Se compara con lo que la caja entregó a Bodega ese día (traslados y retiros por cierre de caja).</div>
       </div>
       ${editable ? `
         <label>Observaciones</label><input id="sv-obs" value="${escapar(corte?.observaciones || '')}" placeholder="Opcional">
@@ -145,8 +145,8 @@ function dibujarCorteServicios(cont, tipos, corte, codti, fecha, puedeConfirmar,
     const ok = Math.abs(cap - caja) < 0.005;
     el.style.color = ok ? 'var(--verde)' : '#d97706';
     el.style.fontWeight = '600';
-    el.textContent = ok ? (caja === 0 && !document.getElementById('sv-bodega').value ? 'La caja no registró traslados a Bodega este día.' : `✔ Coincide con la caja (${formatoDinero(caja)}).`)
-      : `⚠ La caja registró ${formatoDinero(caja)} como «Traslado a bodega» y aquí se capturó ${formatoDinero(cap)} (diferencia ${formatoDinero(cap - caja)}). Revisa cuál de los dos está mal.`;
+    el.textContent = ok ? (caja === 0 && !document.getElementById('sv-bodega').value ? 'La caja no entregó efectivo a Bodega este día.' : `✔ Coincide con la caja (${formatoDinero(caja)}).`)
+      : `⚠ La caja entregó ${formatoDinero(caja)} a Bodega (traslados y retiros por cierre) y aquí se capturó ${formatoDinero(cap)} (diferencia ${formatoDinero(cap - caja)}). Revisa cuál de los dos está mal.`;
   };
   document.getElementById('sv-bodega').addEventListener('input', avisoBodega);
   avisoBodega();

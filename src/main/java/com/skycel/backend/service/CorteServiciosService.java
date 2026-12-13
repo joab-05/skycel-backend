@@ -485,10 +485,13 @@ public class CorteServiciosService {
                 .lineas(dtos).build();
     }
 
-    /** Lo que las cajas de la sucursal sacaron ese día como «Traslado a bodega» (el día se mide en hora local, la base va en UTC). */
+    /**
+     * Lo que las cajas de la sucursal entregaron a Bodega ese día: los «Traslado a bodega» y los retiros por cierre de caja
+     * (el día se mide en hora local, la base va en UTC).
+     */
     private BigDecimal trasladoEnCaja(CorteServicios c) {
         LocalDateTime desde = c.getFecha().atStartOfDay().plusHours(HORAS_UTC_NEGOCIO);
-        BigDecimal total = movimientoCajaRepository.totalSalidasDeMotivo(c.getTienda().getCodti(), MotivoCajaService.TRASLADO_BODEGA, desde, desde.plusDays(1));
+        BigDecimal total = movimientoCajaRepository.totalSalidasDeMotivos(c.getTienda().getCodti(), List.of(MotivoCajaService.TRASLADO_BODEGA, MotivoCajaService.RETIRO_CIERRE), desde, desde.plusDays(1));
         return total != null ? total : BigDecimal.ZERO;
     }
 }
