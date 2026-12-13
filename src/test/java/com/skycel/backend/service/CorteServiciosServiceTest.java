@@ -34,6 +34,7 @@ class CorteServiciosServiceTest {
     @Mock private CorteServiciosLineaRepository lineaRepository;
     @Mock private TiendaRepository              tiendaRepository;
     @Mock private UsuarioRepository             usuarioRepository;
+    @Mock private MovimientoCajaRepository      movimientoCajaRepository;
 
     @InjectMocks
     private CorteServiciosService service;
@@ -132,6 +133,31 @@ class CorteServiciosServiceTest {
         assertThat(c.getTotalMonto()).isEqualByComparingTo("8000.50");
         assertThat(c.getTotalComision()).isEqualByComparingTo("180");
         assertThat(c.getTotalProveedor()).isNull();
+    }
+
+    @Test
+    @DisplayName("el efectivo entregado a Bodega se guarda aparte: no suma a los importes ni a la ganancia y se compara con el traslado de la caja")
+    void efectivoBodegaNoSumaYSeCompara() {
+        LocalDate dia = LocalDate.of(2026, 12, 10);
+        // Se mide el día local: de las 06:00 UTC de ese día a las 06:00 UTC del siguiente
+        org.mockito.Mockito.when(movimientoCajaRepository.totalSalidasDeMotivo(2, "Traslado a bodega",
+                dia.atStartOfDay().plusHours(6), dia.plusDays(1).atStartOfDay().plusHours(6))).thenReturn(new BigDecimal("2500"));
+        CorteServiciosRequestDto dto = corte(linea(1, 40, "3200"));
+        dto.setFecha(dia);
+        dto.setEfectivoBodega(new BigDecimal("2000"));
+
+        CorteServiciosResponseDto c = service.guardar(dto, "abigail");
+
+        assertThat(c.getEfectivoBodega()).isEqualByComparingTo("2000");
+        assertThat(c.getTrasladoEnCaja()).isEqualByComparingTo("2500");
+        assertThat(c.getTotalMonto()).isEqualByComparingTo("3200");
+        assertThat(c.getTotalVendido()).isEqualByComparingTo("3200");
+        assertThat(c.getTotalGanancia()).isEqualByComparingTo("259.20");   // 8.1 % de 3,200, sin los $2,000 de Bodega
+
+        // Un corte sin ese dato queda en null, y sin movimientos en la caja el traslado es 0
+        CorteServiciosResponseDto sin = service.guardar(corte(linea(1, 1, "10")), "root");
+        assertThat(sin.getEfectivoBodega()).isNull();
+        assertThat(sin.getTrasladoEnCaja()).isEqualByComparingTo("0");
     }
 
     @Test

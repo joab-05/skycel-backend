@@ -53,6 +53,15 @@ public interface MovimientoCajaRepository extends JpaRepository<MovimientoCaja, 
             """)
     List<CajaTiendaRow> consolidadoPorTienda(@Param("codtis") List<Integer> codtis, @Param("hoyInicio") LocalDateTime hoyInicio);
 
+    /** Lo que las cajas de una sucursal sacaron con un motivo en un rango de fechas (p. ej. «Traslado a bodega» de un día). */
+    @Query("""
+            SELECT COALESCE(SUM(m.monto), 0) FROM MovimientoCaja m
+            WHERE m.tipo = 2 AND m.motivo.nombre = :motivo AND m.caja.tienda.codti = :codti
+              AND m.fechaMov >= :desde AND m.fechaMov < :hasta
+            """)
+    BigDecimal totalSalidasDeMotivo(@Param("codti") Integer codti, @Param("motivo") String motivo,
+                                    @Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta);
+
     /** Lo que se movió en las cajas de las sucursales en un rango, por motivo. Filas: motivo, cat_sat, monto. */
     @Query("""
             SELECT m.motivo.nombre, m.motivo.catSat, COALESCE(SUM(m.monto), 0)

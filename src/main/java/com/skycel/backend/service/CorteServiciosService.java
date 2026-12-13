@@ -51,6 +51,10 @@ public class CorteServiciosService {
     private final CorteServiciosLineaRepository   lineaRepository;
     private final TiendaRepository                tiendaRepository;
     private final UsuarioRepository               usuarioRepository;
+    private final MovimientoCajaRepository        movimientoCajaRepository;
+
+    /** La base guarda las horas en UTC y el negocio opera en la hora del centro de México (UTC−6, sin horario de verano). */
+    private static final int HORAS_UTC_NEGOCIO = 6;
 
     // ── Catálogo de servicios ────────────────────────────────────────────────
 
@@ -190,6 +194,7 @@ public class CorteServiciosService {
             corte = CorteServicios.builder().tienda(tienda).fecha(fecha).estado(CAPTURADO).usuarioCaptura(usuario).build();
         }
         corte.setObservaciones(limpio(dto.getObservaciones()));
+        corte.setEfectivoBodega(dto.getEfectivoBodega());
         corte = corteRepository.save(corte);
         for (CorteServiciosLinea l : nuevas) {
             l.setCorte(corte);
@@ -476,6 +481,14 @@ public class CorteServiciosService {
                 .fechaConfirmacion(c.getFechaConfirmacion()).comentarioConfirmacion(c.getComentarioConfirmacion())
                 .totalMonto(totalMonto).totalComision(totalComision).totalVendido(totalVendido).totalGanancia(totalGanancia)
                 .totalProveedor(confirmado ? totalProveedor : null).totalDiferencia(confirmado ? totalMonto.subtract(totalProveedor) : null)
+                .efectivoBodega(c.getEfectivoBodega()).trasladoEnCaja(trasladoEnCaja(c))
                 .lineas(dtos).build();
+    }
+
+    /** Lo que las cajas de la sucursal sacaron ese día como «Traslado a bodega» (el día se mide en hora local, la base va en UTC). */
+    private BigDecimal trasladoEnCaja(CorteServicios c) {
+        LocalDateTime desde = c.getFecha().atStartOfDay().plusHours(HORAS_UTC_NEGOCIO);
+        BigDecimal total = movimientoCajaRepository.totalSalidasDeMotivo(c.getTienda().getCodti(), MotivoCajaService.TRASLADO_BODEGA, desde, desde.plusDays(1));
+        return total != null ? total : BigDecimal.ZERO;
     }
 }

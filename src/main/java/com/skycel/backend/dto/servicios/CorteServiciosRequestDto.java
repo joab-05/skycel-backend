@@ -21,6 +21,10 @@ public class CorteServiciosRequestDto {
     @Size(max = 255, message = "Las observaciones no pueden exceder los 255 caracteres")
     private String observaciones;
 
+    /** Efectivo entregado a Bodega ese día (control; no suma a los importes ni a la ganancia). Opcional. */
+    @PositiveOrZero(message = "El efectivo entregado a Bodega no puede ser negativo")
+    private BigDecimal efectivoBodega;
+
     @NotEmpty(message = "Capture al menos un servicio")
     @Valid
     private List<LineaDto> lineas;

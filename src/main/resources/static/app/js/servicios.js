@@ -105,6 +105,12 @@ function dibujarCorteServicios(cont, tipos, corte, codti, fecha, puedeConfirmar,
       <div class="orden-meta" style="margin-top:8px;"><span>Vendido</span><strong id="sv-t-monto">${formatoDinero(corte?.totalVendido || 0)}</strong></div>
       <div class="orden-meta"><span>Comisiones cobradas</span><strong id="sv-t-comision">${formatoDinero(corte?.totalComision || 0)}</strong></div>
       <div class="orden-meta"><span>Ganancia del día</span><strong id="sv-t-ganancia" style="color:var(--verde);">${formatoDinero(corte?.totalGanancia || 0)}</strong></div>
+      <div class="orden-item" id="sv-bodega-caja">
+        <label>Efectivo entregado a Bodega</label>
+        <input id="sv-bodega" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" value="${num(corte?.efectivoBodega)}" ${editable ? '' : 'disabled'}>
+        <div id="sv-bodega-aviso" class="ayuda"></div>
+        <div class="ayuda">Solo es un control: no suma a los saldos ni a la ganancia. Se compara con lo que la caja registró como «Traslado a bodega» ese día.</div>
+      </div>
       ${editable ? `
         <label>Observaciones</label><input id="sv-obs" value="${escapar(corte?.observaciones || '')}" placeholder="Opcional">
         ${Sesion.tiene('CORTE_SERVICIOS_CAPTURAR') ? `<button id="sv-guardar" class="btn btn-verde">${ic('save')} ${corte ? 'Guardar cambios' : 'Guardar corte'}</button>` : ''}` :
@@ -131,6 +137,19 @@ function dibujarCorteServicios(cont, tipos, corte, codti, fecha, puedeConfirmar,
     document.getElementById('sv-t-comision').textContent = formatoDinero(comision);
     document.getElementById('sv-t-ganancia').textContent = formatoDinero(ganancia);
   };
+  // Lo capturado a Bodega contra lo que la caja registró como «Traslado a bodega» ese día
+  const avisoBodega = () => {
+    const el = document.getElementById('sv-bodega-aviso');
+    if (!corte) { el.textContent = ''; return; }
+    const cap = Number(document.getElementById('sv-bodega').value || 0), caja = Number(corte.trasladoEnCaja || 0);
+    const ok = Math.abs(cap - caja) < 0.005;
+    el.style.color = ok ? 'var(--verde)' : '#d97706';
+    el.style.fontWeight = '600';
+    el.textContent = ok ? (caja === 0 && !document.getElementById('sv-bodega').value ? 'La caja no registró traslados a Bodega este día.' : `✔ Coincide con la caja (${formatoDinero(caja)}).`)
+      : `⚠ La caja registró ${formatoDinero(caja)} como «Traslado a bodega» y aquí se capturó ${formatoDinero(cap)} (diferencia ${formatoDinero(cap - caja)}). Revisa cuál de los dos está mal.`;
+  };
+  document.getElementById('sv-bodega').addEventListener('input', avisoBodega);
+  avisoBodega();
   if (editable) cont.querySelectorAll('.sv-ops, .sv-monto').forEach(i => i.addEventListener('input', recalcular));
   if (!corte) recalcular();
 
@@ -145,7 +164,8 @@ function dibujarCorteServicios(cont, tipos, corte, codti, fecha, puedeConfirmar,
     if (lineas.length === 0) { mostrarMensaje(root, 'Captura al menos un servicio.', 'error'); return; }
     e.target.disabled = true;
     try {
-      await api('POST', '/api/cortes-servicios', { codti, fecha, observaciones: document.getElementById('sv-obs').value.trim() || null, lineas });
+      const bodega = document.getElementById('sv-bodega').value;
+      await api('POST', '/api/cortes-servicios', { codti, fecha, efectivoBodega: bodega === '' ? null : Number(bodega), observaciones: document.getElementById('sv-obs').value.trim() || null, lineas });
       mostrarMensaje(root, 'Corte guardado.', 'ok');
       recargar();
     } catch (err) { mostrarMensaje(root, err.network ? 'Sin conexión con el servidor.' : err.message, 'error'); e.target.disabled = false; }
