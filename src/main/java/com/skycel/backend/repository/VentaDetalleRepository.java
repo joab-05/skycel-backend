@@ -68,31 +68,35 @@ public interface VentaDetalleRepository extends JpaRepository<VentaDetalle, Inte
             """)
     List<Object[]> ultimaVentaPorArticulo(@Param("codpros") List<String> codpros, @Param("codtis") List<Integer> codtis);
 
-    /** Ranking de artículos por unidades vendidas, en el mismo rango y sucursales. */
+    /** Ranking de artículos por unidades vendidas, en el mismo rango y sucursales, solo de los tipos indicados. */
     @Query("""
             SELECT new com.skycel.backend.dto.reporte.TopProductoRow(
                 d.productoMaster.idprodmaster, d.productoMaster.nombreBase,
                 SUM(d.cantidad), COALESCE(SUM(d.precioUnitarioFinal * d.cantidad), 0))
             FROM VentaDetalle d JOIN d.venta v
             WHERE v.estado = 1 AND v.fechaVenta BETWEEN :desde AND :hasta AND v.tienda.codti IN :codtis
+              AND d.productoMaster.tipo IN :tipos
             GROUP BY d.productoMaster.idprodmaster, d.productoMaster.nombreBase
             ORDER BY SUM(d.cantidad) DESC
             """)
     List<TopProductoRow> topPorCantidad(@Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta,
-                                         @Param("codtis") List<Integer> codtis, Pageable limite);
+                                         @Param("codtis") List<Integer> codtis,
+                                         @Param("tipos") List<com.skycel.backend.domain.enums.TipoProducto> tipos, Pageable limite);
 
-    /** Ranking de artículos por monto vendido, en el mismo rango y sucursales. */
+    /** Ranking de artículos por monto vendido, en el mismo rango y sucursales, solo de los tipos indicados. */
     @Query("""
             SELECT new com.skycel.backend.dto.reporte.TopProductoRow(
                 d.productoMaster.idprodmaster, d.productoMaster.nombreBase,
                 SUM(d.cantidad), COALESCE(SUM(d.precioUnitarioFinal * d.cantidad), 0))
             FROM VentaDetalle d JOIN d.venta v
             WHERE v.estado = 1 AND v.fechaVenta BETWEEN :desde AND :hasta AND v.tienda.codti IN :codtis
+              AND d.productoMaster.tipo IN :tipos
             GROUP BY d.productoMaster.idprodmaster, d.productoMaster.nombreBase
             ORDER BY SUM(d.precioUnitarioFinal * d.cantidad) DESC
             """)
     List<TopProductoRow> topPorMonto(@Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta,
-                                      @Param("codtis") List<Integer> codtis, Pageable limite);
+                                      @Param("codtis") List<Integer> codtis,
+                                         @Param("tipos") List<com.skycel.backend.domain.enums.TipoProducto> tipos, Pageable limite);
 
     /**
      * Base para la comisión mensual de encargado: las líneas que ÉL vendió en su tienda (equipos, accesorios y
@@ -165,6 +169,19 @@ public interface VentaDetalleRepository extends JpaRepository<VentaDetalle, Inte
             AND (d.precioAutorizado IS NULL OR d.precioAutorizado = false)
             """)
     List<com.skycel.backend.dto.comision.VentaPayjoyLineaRow> lineasPayjoy(@Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta);
+
+    /** Reporte semanal de PayJoy: cada equipo vendido a crédito PayJoy en el rango y las sucursales, en orden de fecha.
+     *  Columnas: iddetalle, idventa, fecha, codti, tienda, vendedor, cliente (null), equipo, imei, precio, enganche, plazo en meses. */
+    @Query("""
+            SELECT d.iddetalleVenta, v.idventa, v.fechaVenta, v.tienda.codti, v.tienda.nombre, v.usuarioVendedor.nombreCompleto,
+                   c.nombreCompleto, d.productoMaster.nombreBase, d.imei, d.precioUnitarioFinal, d.enganchePayjoy, d.plazoMesesPayjoy
+            FROM VentaDetalle d JOIN d.venta v LEFT JOIN v.cliente c
+            WHERE v.estado = 1 AND d.enganchePayjoy IS NOT NULL
+            AND v.fechaVenta BETWEEN :desde AND :hasta AND v.tienda.codti IN :codtis
+            ORDER BY v.fechaVenta, d.iddetalleVenta
+            """)
+    List<Object[]> equiposPayjoyDelPeriodo(@Param("desde") LocalDateTime desde, @Param("hasta") LocalDateTime hasta,
+                                           @Param("codtis") List<Integer> codtis);
 
     long countByProductoMaster_Idprodmaster(Integer idprodmaster);
 }

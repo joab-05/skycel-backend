@@ -70,8 +70,8 @@ class ReporteServiceTest {
         lenient().when(tiendaRepository.findById(1)).thenReturn(Optional.of(matriz));
         lenient().when(tiendaRepository.findById(2)).thenReturn(Optional.of(zocalo));
         lenient().when(ventaDetalleRepository.resumenPorTienda(any(), any(), anyList())).thenReturn(List.of());
-        lenient().when(ventaDetalleRepository.topPorCantidad(any(), any(), anyList(), any(Pageable.class))).thenReturn(List.of());
-        lenient().when(ventaDetalleRepository.topPorMonto(any(), any(), anyList(), any(Pageable.class))).thenReturn(List.of());
+        lenient().when(ventaDetalleRepository.topPorCantidad(any(), any(), anyList(), anyList(), any(Pageable.class))).thenReturn(List.of());
+        lenient().when(ventaDetalleRepository.topPorMonto(any(), any(), anyList(), anyList(), any(Pageable.class))).thenReturn(List.of());
         lenient().when(productoRepository.valorInventarioPorTienda(anyList())).thenReturn(List.of());
         lenient().when(productoImeiRepository.rezagados(any(), anyList())).thenReturn(List.of());
         lenient().when(movimientoCajaRepository.consolidadoPorTienda(anyList(), any())).thenReturn(List.of());
@@ -179,9 +179,9 @@ class ReporteServiceTest {
     @Test
     @DisplayName("trae los artículos más vendidos por cantidad y por monto")
     void topProductos_sePropagan() {
-        when(ventaDetalleRepository.topPorCantidad(any(), any(), anyList(), any(Pageable.class)))
+        when(ventaDetalleRepository.topPorCantidad(any(), any(), anyList(), anyList(), any(Pageable.class)))
                 .thenReturn(List.of(new TopProductoRow(10, "Mica Cristal", 40L, new BigDecimal("2000.00"))));
-        when(ventaDetalleRepository.topPorMonto(any(), any(), anyList(), any(Pageable.class)))
+        when(ventaDetalleRepository.topPorMonto(any(), any(), anyList(), anyList(), any(Pageable.class)))
                 .thenReturn(List.of(new TopProductoRow(20, "iPhone 13", 5L, new BigDecimal("50000.00"))));
 
         Map<String, Object> r = service.gerencial(null, null, 1, "admin");
@@ -192,6 +192,33 @@ class ReporteServiceTest {
         List<Map<String, Object>> porMonto = (List<Map<String, Object>>) r.get("topPorMonto");
         assertThat(porCantidad.get(0).get("nombreProducto")).isEqualTo("Mica Cristal");
         assertThat(porMonto.get(0).get("nombreProducto")).isEqualTo("iPhone 13");
+    }
+
+    @Test
+    @DisplayName("con «solo equipos» los rankings piden únicamente celulares y tablets, y respetan el límite")
+    void topProductos_soloEquipos() {
+        service.gerencial(null, null, 1, "admin", true, 20);
+
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<List<com.skycel.backend.domain.enums.TipoProducto>> tipos = org.mockito.ArgumentCaptor.forClass(List.class);
+        org.mockito.ArgumentCaptor<Pageable> pagina = org.mockito.ArgumentCaptor.forClass(Pageable.class);
+        org.mockito.Mockito.verify(ventaDetalleRepository).topPorCantidad(any(), any(), anyList(), tipos.capture(), pagina.capture());
+        assertThat(tipos.getValue()).containsExactlyInAnyOrder(
+                com.skycel.backend.domain.enums.TipoProducto.CELULAR, com.skycel.backend.domain.enums.TipoProducto.TABLET);
+        assertThat(pagina.getValue().getPageSize()).isEqualTo(20);
+    }
+
+    @Test
+    @DisplayName("sin el filtro los rankings cuentan todos los tipos y el límite por defecto es 8")
+    void topProductos_todosLosTipos() {
+        service.gerencial(null, null, 1, "admin");
+
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<List<com.skycel.backend.domain.enums.TipoProducto>> tipos = org.mockito.ArgumentCaptor.forClass(List.class);
+        org.mockito.ArgumentCaptor<Pageable> pagina = org.mockito.ArgumentCaptor.forClass(Pageable.class);
+        org.mockito.Mockito.verify(ventaDetalleRepository).topPorMonto(any(), any(), anyList(), tipos.capture(), pagina.capture());
+        assertThat(tipos.getValue()).containsExactlyInAnyOrder(com.skycel.backend.domain.enums.TipoProducto.values());
+        assertThat(pagina.getValue().getPageSize()).isEqualTo(8);
     }
 
     @Test

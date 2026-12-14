@@ -31,6 +31,7 @@ import java.util.Map;
 public class ReporteController {
 
     private final ReporteService reporteService;
+    private final com.skycel.backend.service.ReportePayjoyService payjoyService;
     private final ReporteResultadosService resultadosService;
     private final com.skycel.backend.service.MermaService mermaService;
 
@@ -41,8 +42,22 @@ public class ReporteController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
             @RequestParam(required = false) Integer codti,
+            @RequestParam(defaultValue = "false") boolean soloEquipos,
+            @RequestParam(required = false) Integer limite,
             @AuthenticationPrincipal UserDetails userDetails) {
-        return ResponseEntityBuilder.ok(reporteService.gerencial(desde, hasta, codti, userDetails.getUsername()), "reporte");
+        return ResponseEntityBuilder.ok(reporteService.gerencial(desde, hasta, codti, userDetails.getUsername(), soloEquipos, limite), "reporte");
+    }
+
+    /** Equipos vendidos a crédito PayJoy y pagos de clientes recibidos en tienda. Sin fechas: última semana martes–lunes. */
+    @GetMapping("/payjoy-semanal")
+    @PreAuthorize("@permisos.tiene('REPORTES_GERENCIA')")
+    @SecurityRequirement(name = "Bearer Authentication")
+    public ResponseEntity<StandardApiResponse<Map<String, Object>>> payjoySemanal(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
+            @RequestParam(required = false) Integer codti,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntityBuilder.ok(payjoyService.semanal(desde, hasta, codti, userDetails.getUsername()), "reporte");
     }
 
     @GetMapping("/mermas")

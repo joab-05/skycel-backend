@@ -3,6 +3,7 @@ package com.skycel.backend.service;
 import com.skycel.backend.domain.entity.Tienda;
 import com.skycel.backend.domain.entity.Usuario;
 import com.skycel.backend.domain.enums.Rol;
+import com.skycel.backend.domain.enums.TipoProducto;
 import com.skycel.backend.dto.reporte.CajaTiendaRow;
 import com.skycel.backend.dto.reporte.EquipoRezagadoRow;
 import com.skycel.backend.dto.reporte.ResumenTiendaRow;
@@ -92,8 +93,22 @@ public class ReporteService {
         return new Alcance(tiendas, codtis, nombrePorCodti);
     }
 
-    @Transactional(readOnly = true)
+    /** Tipos que cuentan como «equipo»: los que se venden por IMEI. */
+    private static final List<TipoProducto> TIPOS_EQUIPO = List.of(TipoProducto.CELULAR, TipoProducto.TABLET);
+    private static final int TOP_MAXIMO = 50;
+
     public Map<String, Object> gerencial(LocalDate desde, LocalDate hasta, Integer codti, String username) {
+        return gerencial(desde, hasta, codti, username, false, null);
+    }
+
+    /**
+     * @param soloEquipos si es true, los rankings de más vendidos cuentan solo celulares y tablets (el resto del
+     *                    reporte no cambia)
+     * @param limite      cuántos renglones trae cada ranking (por defecto 8, máximo 50)
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> gerencial(LocalDate desde, LocalDate hasta, Integer codti, String username,
+                                         boolean soloEquipos, Integer limite) {
         Alcance alc = alcance(codti, username);
         List<Integer> codtis = alc.codtis();
         Map<Integer, String> nombrePorCodti = alc.nombrePorCodti();
@@ -122,9 +137,11 @@ public class ReporteService {
         BigDecimal totalUtilidad = totalVenta.subtract(totalCosto);
 
         // ── Artículos más vendidos ──
-        var topCantidad = ventaDetalleRepository.topPorCantidad(desdeDT, hastaDT, codtis, PageRequest.of(0, TOP_LIMITE))
+        int topN = limite == null ? TOP_LIMITE : Math.max(1, Math.min(limite, TOP_MAXIMO));
+        List<TipoProducto> tipos = soloEquipos ? TIPOS_EQUIPO : List.of(TipoProducto.values());
+        var topCantidad = ventaDetalleRepository.topPorCantidad(desdeDT, hastaDT, codtis, tipos, PageRequest.of(0, topN))
                 .stream().map(this::filaProducto).collect(Collectors.toList());
-        var topMonto = ventaDetalleRepository.topPorMonto(desdeDT, hastaDT, codtis, PageRequest.of(0, TOP_LIMITE))
+        var topMonto = ventaDetalleRepository.topPorMonto(desdeDT, hastaDT, codtis, tipos, PageRequest.of(0, topN))
                 .stream().map(this::filaProducto).collect(Collectors.toList());
 
         // ── Valor del inventario (a hoy, no depende del rango de fechas) ──
@@ -164,6 +181,7 @@ public class ReporteService {
         resultado.put("totalUtilidad", totalUtilidad);
         resultado.put("margenPorciento", margen(totalUtilidad, totalVenta));
         resultado.put("porTienda", porTienda);
+        resultado.put("soloEquipos", soloEquipos);
         resultado.put("topPorCantidad", topCantidad);
         resultado.put("topPorMonto", topMonto);
         resultado.put("inventario", inventario);

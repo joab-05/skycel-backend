@@ -3248,6 +3248,7 @@ async function pantallaReportes() {
       <button id="rp-tab-ventas" class="activo">Ventas</button>
       ${veResultados ? '<button id="rp-tab-resultados">Resultados</button>' : ''}
       <button id="rp-tab-gerencial">Gerencial</button>
+      ${veResultados ? '<button id="rp-tab-payjoy">PayJoy</button>' : ''}
       <button id="rp-tab-rezagados">Rezagados</button>
       ${veCaja ? '<button id="rp-tab-caja">Caja</button>' : ''}
     </div>
@@ -3263,6 +3264,7 @@ async function pantallaReportes() {
     </div>
     ${veResultados ? '<div id="rp-panel-resultados" class="oculto"></div>' : ''}
     <div id="rp-panel-gerencial" class="oculto"></div>
+    ${veResultados ? '<div id="rp-panel-payjoy" class="oculto"></div>' : ''}
     <div id="rp-panel-rezagados" class="oculto"></div>
     ${veCaja ? '<div id="rp-panel-caja" class="oculto"></div>' : ''}`;
 
@@ -3272,6 +3274,7 @@ async function pantallaReportes() {
     gerencial: { tab: document.getElementById('rp-tab-gerencial'), panel: document.getElementById('rp-panel-gerencial'), iniciar: () => iniciarReporteGerencial(paneles.gerencial.panel, s) },
     rezagados: { tab: document.getElementById('rp-tab-rezagados'), panel: document.getElementById('rp-panel-rezagados'), iniciar: () => iniciarReporteRezagados(paneles.rezagados.panel, s) },
   };
+  if (veResultados) paneles.payjoy = { tab: document.getElementById('rp-tab-payjoy'), panel: document.getElementById('rp-panel-payjoy'), iniciar: () => iniciarReportePayjoy(paneles.payjoy.panel, s) };
   if (veCaja) paneles.caja = { tab: document.getElementById('rp-tab-caja'), panel: document.getElementById('rp-panel-caja'), iniciar: () => iniciarCajaConsolidada(paneles.caja.panel) };
 
   Object.entries(paneles).forEach(([clave, p]) => {
@@ -3357,6 +3360,108 @@ async function pantallaReportes() {
 /** Fecha local (sin hora) en formato YYYY-MM-DD, como la espera el reporte gerencial. */
 function fechaISOCorta(d) { const pad = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 
+/** Última semana completa de martes a lunes (la que terminó el lunes más reciente anterior a hoy), como fechas YYYY-MM-DD. */
+function semanaPayjoy() {
+  const lunes = new Date(); lunes.setDate(lunes.getDate() - 1);
+  while (lunes.getDay() !== 1) lunes.setDate(lunes.getDate() - 1);
+  const martes = new Date(lunes); martes.setDate(martes.getDate() - 6);
+  return { desde: fechaISOCorta(martes), hasta: fechaISOCorta(lunes) };
+}
+
+/** Pestaña "PayJoy" de Reportes: equipos vendidos a crédito PayJoy y, aparte, los pagos que los clientes hicieron en tienda. */
+async function iniciarReportePayjoy(cont, s) {
+  const sem = semanaPayjoy();
+  cont.innerHTML = `
+    <div id="pj-tienda"></div>
+    <div class="fila" style="align-items:flex-end;">
+      <div style="flex:1;"><label>Desde</label><input id="pj-desde" type="date" value="${sem.desde}"></div>
+      <div style="flex:1;"><label>Hasta</label><input id="pj-hasta" type="date" value="${sem.hasta}"></div>
+      <button id="pj-ver" class="btn btn-azul btn-chico">Ver</button>
+    </div>
+    <div class="ayuda" style="margin:6px 0 10px;">Por omisión: la última semana de martes a lunes. <a href="#" id="pj-semana">Volver a esa semana</a></div>
+    <div id="pj-cuerpo"></div>`;
+
+  let codti = SUPERIOR.includes(s.rol) ? null : s.codti;
+  const contTienda = document.getElementById('pj-tienda');
+  if (SUPERIOR.includes(s.rol)) {
+    contTienda.innerHTML = `<label class="obligatorio">Sucursal</label><select id="pj-codti"><option value="">Todas las sucursales</option></select>`;
+    try {
+      const tiendas = (await api('GET', '/api/tiendas')).filter(t => !t.esAlmacen);
+      const sel = document.getElementById('pj-codti');
+      sel.innerHTML += tiendas.map(t => `<option value="${t.codti}">${escapar(t.nombre)}</option>`).join('');
+      sel.onchange = () => { codti = sel.value ? Number(sel.value) : null; cargar(); };
+    } catch {
+      contTienda.innerHTML = '<div class="mensaje info">No se pudo cargar la lista de sucursales (sin conexión).</div>';
+    }
+  } else {
+    contTienda.innerHTML = '<div class="ayuda">Sucursal: <strong>tu tienda</strong></div>';
+  }
+
+  const diaCorto = iso => iso ? new Date(iso + 'T00:00:00').toLocaleDateString('es-MX', { weekday: 'short', day: '2-digit', month: 'short' }) : '';
+  let ultimo = null;
+
+  async function cargar() {
+    const cuerpo = document.getElementById('pj-cuerpo');
+    const desde = document.getElementById('pj-desde').value, hasta = document.getElementById('pj-hasta').value;
+    if (!desde || !hasta) { cuerpo.innerHTML = '<div class="mensaje error">Elige las dos fechas.</div>'; return; }
+    cuerpo.innerHTML = '<div class="vacio">Cargando...</div>';
+    try {
+      const qs = new URLSearchParams({ desde, hasta });
+      if (codti != null) qs.set('codti', String(codti));
+      const r = await api('GET', `/api/reportes/payjoy-semanal?${qs.toString()}`);
+      ultimo = r;
+      const v = r.ventas, p = r.pagos;
+      cuerpo.innerHTML = `
+        <div class="kp" style="margin-bottom:14px;">
+          <div class="kpi"><b class="c1">${ic('smartphone')}</b><small>Equipos a PayJoy</small><strong>${v.totalEquipos}</strong></div>
+          <div class="kpi"><b class="c2">${ic('banknote')}</b><small>Enganches</small><strong>${formatoDinero(v.totalEnganche)}</strong></div>
+          <div class="kpi"><b class="c3">${ic('receipt')}</b><small>Pagos recibidos</small><strong>${p.totalOperaciones}</strong></div>
+          <div class="kpi"><b class="c4">${ic('credit-card')}</b><small>Monto de pagos</small><strong>${formatoDinero(p.totalMonto)}</strong></div>
+        </div>
+        <div class="tarjeta">
+          <h2 style="margin-top:0;">Equipos vendidos a crédito PayJoy</h2>
+          ${v.devueltos ? `<div class="ayuda">${v.devueltos} equipo(s) devuelto(s): aparecen marcados y no se cuentan.</div>` : ''}
+          ${r.comparativo ? v.porTienda.map(t => `
+            <div class="detalle-fila"><span class="k">${escapar(t.nombreTienda)} · ${t.equipos} equipo(s)</span>
+            <span class="v">${formatoDinero(t.enganche)} de enganche</span></div>`).join('') : ''}
+          ${v.equipos.length === 0 ? '<div class="vacio">No hubo ventas PayJoy en este periodo.</div>' : v.equipos.map(e => `
+            <div class="detalle-fila" ${e.devuelto ? 'style="opacity:.55;"' : ''}>
+              <span class="k">${escapar(e.equipo)}${e.devuelto ? ' (devuelto)' : ''}<br><small class="ayuda">${formatoFecha(e.fecha)} · ${escapar(e.nombreTienda)} · IMEI ${escapar(e.imei || '—')}<br>${escapar(e.cliente || 'Sin cliente')} · vendió ${escapar(e.vendedor)}</small></span>
+              <span class="v">${formatoDinero(e.precio)}<br><small class="ayuda">enganche ${formatoDinero(e.enganche)} · ${e.plazoMeses ?? '—'} meses</small></span>
+            </div>`).join('')}
+        </div>
+        <div class="tarjeta">
+          <h2 style="margin-top:0;">Pagos recibidos de clientes</h2>
+          <div class="ayuda">Lo que se captura como «Pagos PayJoy» en el corte de servicios; va aparte de las ventas.</div>
+          ${r.comparativo ? p.porTienda.map(t => `
+            <div class="detalle-fila"><span class="k">${escapar(t.nombreTienda)} · ${t.operaciones} pago(s)</span><span class="v">${formatoDinero(t.monto)}</span></div>`).join('') : ''}
+          ${p.porDia.length === 0 ? '<div class="vacio">No hay pagos capturados en este periodo.</div>' : `
+            <div style="margin-top:8px;font-weight:600;">Por día</div>
+            ${p.porDia.map(d => `
+              <div class="detalle-fila"><span class="k">${escapar(diaCorto(d.fecha))} · ${escapar(d.nombreTienda)} · ${d.operaciones} pago(s)</span><span class="v">${formatoDinero(d.monto)}</span></div>`).join('')}`}
+        </div>
+        <button id="pj-csv" class="btn btn-gris btn-chico">${ic('download')} Exportar CSV</button>`;
+      document.getElementById('pj-csv').onclick = () => {
+        const filas = [['EQUIPOS VENDIDOS A CREDITO PAYJOY'], ['Fecha', 'Sucursal', 'Equipo', 'IMEI', 'Cliente', 'Vendedor', 'Precio', 'Enganche', 'Meses', 'Estado']];
+        ultimo.ventas.equipos.forEach(e => filas.push([formatoFecha(e.fecha), e.nombreTienda, e.equipo, e.imei, e.cliente, e.vendedor, e.precio, e.enganche, e.plazoMeses, e.devuelto ? 'Devuelto' : '']));
+        filas.push([], ['PAGOS RECIBIDOS DE CLIENTES'], ['Día', 'Sucursal', 'Pagos', 'Monto']);
+        ultimo.pagos.porDia.forEach(d => filas.push([d.fecha, d.nombreTienda, d.operaciones, d.monto]));
+        descargarCSV(`payjoy_${desde}_al_${hasta}.csv`, filas);
+      };
+    } catch (err) {
+      cuerpo.innerHTML = `<div class="mensaje error">${escapar(err.network ? 'Sin conexión con el servidor.' : err.message)}</div>`;
+    }
+  }
+  document.getElementById('pj-ver').onclick = cargar;
+  document.getElementById('pj-semana').onclick = (e) => {
+    e.preventDefault();
+    const w = semanaPayjoy();
+    document.getElementById('pj-desde').value = w.desde; document.getElementById('pj-hasta').value = w.hasta;
+    cargar();
+  };
+  cargar();
+}
+
 /** Pestaña "Gerencial" de Reportes: comparativo entre sucursales, utilidad, más vendidos y valor del inventario. */
 async function iniciarReporteGerencial(cont, s) {
   cont.innerHTML = `
@@ -3374,6 +3479,7 @@ async function iniciarReporteGerencial(cont, s) {
         <button id="rg-seg-cantidad" class="activo">Por piezas</button>
         <button id="rg-seg-monto">Por monto</button>
       </div>
+      <label style="display:flex; gap:8px; align-items:center; margin:10px 0 6px;"><input type="checkbox" id="rg-solo-equipos" style="width:auto;"> Solo equipos (celulares y tablets)</label>
       <div id="rg-top"></div>
     </div>
     <div class="tarjeta">
@@ -3411,16 +3517,18 @@ async function iniciarReporteGerencial(cont, s) {
 
   let ultimoReporte = null;
   let ordenTop = 'cantidad';
+  let soloEquipos = false;
 
   function dibujarTop() {
     const lista = ultimoReporte ? (ordenTop === 'cantidad' ? ultimoReporte.topPorCantidad : ultimoReporte.topPorMonto) : [];
     const cont = document.getElementById('rg-top');
-    cont.innerHTML = lista.length === 0 ? '<div class="vacio">Sin ventas en este periodo.</div>' : lista.map((p, i) => `
+    cont.innerHTML = lista.length === 0 ? `<div class="vacio">${soloEquipos ? 'No se vendieron equipos en este periodo.' : 'Sin ventas en este periodo.'}</div>` : lista.map((p, i) => `
       <div class="detalle-fila">
         <span class="k">${i + 1}. ${escapar(p.nombreProducto)}</span>
         <span class="v">${Number(p.unidades)} pza · ${formatoDinero(p.montoVenta)}</span>
       </div>`).join('');
   }
+  document.getElementById('rg-solo-equipos').onchange = (e) => { soloEquipos = e.target.checked; cargar(); };
   document.getElementById('rg-seg-cantidad').onclick = (e) => {
     ordenTop = 'cantidad'; e.target.classList.add('activo'); document.getElementById('rg-seg-monto').classList.remove('activo'); dibujarTop();
   };
@@ -3440,6 +3548,7 @@ async function iniciarReporteGerencial(cont, s) {
       const { desde, hasta } = rangoDe(periodo);
       const qs = new URLSearchParams({ desde, hasta });
       if (codti != null) qs.set('codti', String(codti));
+      if (soloEquipos) { qs.set('soloEquipos', 'true'); qs.set('limite', '20'); }
       const r = await api('GET', `/api/reportes/gerencial?${qs.toString()}`);
       ultimoReporte = r;
 

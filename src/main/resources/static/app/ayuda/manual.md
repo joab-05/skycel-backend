@@ -788,13 +788,14 @@ En el punto de venta se aplica sola: el renglón muestra **🎁 Promoción de eq
 
 ## Reportes
 
-**Ventas** es para encargados (su tienda) y administradores. Los demás reportes (Resultados, Gerencial, Rezagados y Caja) son **solo para administradores**.
+**Ventas** es para encargados (su tienda) y administradores. Los demás reportes (Resultados, Gerencial, PayJoy, Rezagados y Caja) son **solo para administradores**.
 
 | Reporte | Para qué sirve |
 |---|---|
 | Ventas | Lo vendido hoy, en 7 días o en el mes, con el detalle de cada venta |
 | Resultados | Estado de resultados, ventas por día, ventas por categoría y artículos sin movimiento |
-| Gerencial | Comparativo de ventas y utilidad entre sucursales, lo más vendido y el valor del inventario |
+| Gerencial | Comparativo de ventas y utilidad entre sucursales, lo más vendido (con filtro «solo equipos») y el valor del inventario |
+| PayJoy | Los equipos vendidos a crédito PayJoy y, aparte, los pagos que los clientes hicieron en tienda. Por omisión muestra la última semana de martes a lunes; puedes cambiar las fechas y la sucursal |
 | Rezagados | Equipos que llevan mucho tiempo sin venderse |
 | Caja (administrador) | El saldo y los movimientos de hoy de todas las cajas |
 
