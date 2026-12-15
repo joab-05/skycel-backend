@@ -7140,6 +7140,26 @@ async function pantallaTraspasoNuevo(tipo) {
     });
   });
 
+  // El escáner teclea el código y manda Enter: cada lectura de un artículo suma una pieza
+  document.getElementById('tn-buscar').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const leido = e.target.value.trim().toUpperCase();
+    if (!leido) return;
+    const p = catalogo.find(x => !x.esEquipo && !esEquipoTipo(x.tipo) && String(x.codpro).toUpperCase() === leido);
+    if (!p) return;
+    const l = lineas.find(x => x.p.codpro === p.codpro);
+    const total = (l ? Number(l.cantidad) || 0 : 0) + 1;
+    e.target.value = '';
+    document.getElementById('tn-resultados').innerHTML = '';
+    if (total > Number(p.stock)) {
+      mostrarMensaje(root, `${p.nombreProductoMaster}: solo hay ${Number(p.stock)} en existencia.`, 'error');
+      return;
+    }
+    if (l) l.cantidad = total; else lineas.push({ p, cantidad: 1, imeis: [] });
+    dibujarLineas();
+  });
+
   function dibujarLineas() {
     const cont = document.getElementById('tn-lineas');
     if (lineas.length === 0) { cont.innerHTML = '<div class="vacio">Busca y toca un producto para agregarlo.</div>'; return; }
