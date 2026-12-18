@@ -113,6 +113,12 @@ public class ProductoService {
 
     @Transactional
     public ProductoResponseDTO crearProducto(ProductoRequestDTO dto) {
+        return crearProducto(dto, null);
+    }
+
+    /** {@code referencia}: la operación que lo origina (null si es un alta suelta). */
+    @Transactional
+    public ProductoResponseDTO crearProducto(ProductoRequestDTO dto, String referencia) {
 
         Tienda tienda = tiendaRepository.findById(dto.getCodti())   // ← usa el codti del request
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -237,7 +243,7 @@ public class ProductoService {
         if (dto.getIdSeccion()   != null) producto.setSeccion(seccionRepository.findById(dto.getIdSeccion()).orElse(null));
 
         Producto saved = productoRepository.save(producto);
-        movimientoInventarioService.registrar(saved, BigDecimal.ZERO, "ALTA", "Stock inicial", null);
+        movimientoInventarioService.registrar(saved, BigDecimal.ZERO, "ALTA", "Stock inicial", referencia);
         if (master.getTipo() == TipoProducto.SERVICIO) replicarServicio(saved);
 
         return toDto(saved);
@@ -313,7 +319,7 @@ public class ProductoService {
      * Si ya existe uno con ese nombre completo se reutiliza (otra sucursal, o un alta repetida); si no, se crea.
      * El tipo (comportamiento) lo da la categoría principal.
      */
-    private ProductoMaster resolverMasterDelArbol(ProductoRequestDTO dto) {
+    public ProductoMaster resolverMasterDelArbol(ProductoRequestDTO dto) {
         Categoria cat = categoriaRepository.findById(dto.getIdCategoria())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Categoría no encontrada: " + dto.getIdCategoria()));
         if (!Boolean.TRUE.equals(cat.getActivo())) {

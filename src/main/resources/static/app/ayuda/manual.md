@@ -477,6 +477,8 @@ Cada traspaso tiene **un solo folio**: cuando una solicitud se acepta y se gener
 ### Pedir mercancía
 Con **Nueva solicitud** le pides a otra tienda que te surta algo. En equipos eliges los **IMEI** concretos; en accesorios, la cantidad. **No se puede pedir más de lo que la otra tienda tiene.** La otra tienda la **acepta** (**Aceptar y enviar**, que genera el envío) o la **rechaza**.
 
+Un **administrador** puede corregir una solicitud ya aceptada o rechazada: en su detalle (o en el de su envío), **Reiniciar solicitud** revierte lo que se movió y la deja como nueva para atenderla otra vez. **Cancelar traspaso** lo deshace en cualquier estado y lo deja anulado.
+
 ### Recibir mercancía
 1. Abre el traspaso que llegó y pulsa **Recibir**.
 2. Compara lo que llegó con lo que dice el traspaso. Si todo llegó, pulsa **Confirmar recepción**.

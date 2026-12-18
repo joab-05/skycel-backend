@@ -523,6 +523,16 @@ Un **administrador** también puede corregir las existencias de un accesorio en 
 ### Refacciones (piezas del taller)
 Las piezas para reparar equipos (pantallas, baterías, tapas…) son de un tipo aparte: **Refacción**. Se llevan con existencias y código como un accesorio, pero **no aparecen en el Punto de Venta**: se usan en las órdenes de servicio y se piden y mandan en traspasos. Tienen su propia categoría principal, **Refacciones**, y su propio filtro **Solo refacciones** en el inventario general. Las piezas que el técnico compra para una orden se dan de alta solas en **Refacciones › General**. Para crear una categoría de refacciones, al dar de alta la categoría principal elige el tipo **Refacciones (piezas del taller)**.
 
+### Registrar y repartir la mercancía que llega (Recibir mercancía)
+Para varios artículos a la vez, sobre todo cuando solo cambia el color, usa **Inventario › Recibir mercancía**. Es para accesorios y refacciones; los equipos se registran por su IMEI en **Equipos**.
+1. Elige el **proveedor** y la **categoría** (escribe parte del nombre para buscarla) y captura el **modelo**, el **costo** y el **precio de venta**. Estos datos se quedan puestos.
+2. Por cada color: elige el **color**, escribe las piezas **recibidas**, si ya sabes cuántas van a cada tienda anótalo en **Para…**, y pulsa **Enter**.
+3. Si el artículo ya existe, puedes **escanear su código**: cada lectura suma una pieza. A lo que ya existe solo se le suma existencia; conserva su precio.
+4. Pulsa **Registrar** (o **Ctrl+Enter**): se dan de alta y salen las etiquetas, una por pieza. Para repetirlas usa el botón de la impresora del renglón.
+5. Ve separando y corrige en la lista cuánto le toca a cada tienda. **Se queda** es lo que no se envía.
+6. Al final pulsa **Crear envíos**: se crea un envío por tienda y cada una confirma al recibirlo. Lo que aún no estaba registrado se registra en ese momento.
+La lista se guarda en la computadora: puedes salir de la pantalla y volver. Cuando termines pulsa **Nueva recepción** para vaciarla.
+
 ### Registrar un producto nuevo (administrador)
 1. Pulsa **Nuevo producto**.
 2. Elige la **categoría principal** y, en cascada, sus subcategorías. Escribe el nombre; abajo verás la **vista previa** del nombre completo.
@@ -859,8 +869,8 @@ TRASPASOS_JS = TRASPASOS.format(buscar=" (escribe parte del nombre, el código o
 
 Quien pidió puede **Editar solicitud** mientras la otra tienda no la haya aceptado ni rechazado: cambia la tienda, agrega productos o quita los que ya estaban, y la solicitud vuelve a quedar como nueva para quien surte.
 
-Un **administrador** puede corregir un traspaso aunque ya se haya completado: en su detalle, **Editar (reabre el traspaso)** o **Reabrir envío**. El sistema **revierte lo que se movió** (la mercancía regresa a la tienda de origen, siempre que la otra tienda no la haya usado todavía) y la solicitud queda nueva para cambiarla. Siempre pide confirmación.""")
-TRASPASOS_WEB = TRASPASOS.format(buscar="", editar="")
+Un **administrador** puede corregir un traspaso aunque ya se haya completado o recibido con faltantes. En su detalle: **Reiniciar solicitud** la deja como nueva para atenderla otra vez, y **Editar solicitud** permite cambiar la tienda o los productos (también en un envío que no salió de una solicitud). El sistema **revierte lo que se movió** (la mercancía regresa a la tienda de origen, siempre que la otra tienda no la haya usado todavía; lo que se dio de baja como faltante no regresa). Siempre pide confirmación. **Cancelar traspaso** lo deshace en cualquier estado (en camino o ya recibido) y lo deja anulado junto con su solicitud; no se puede recuperar. Si quien no es administrador **anula** el envío de una solicitud antes de recibirlo, la solicitud vuelve sola a quedar por atender.""")
+TRASPASOS_WEB = TRASPASOS.format(buscar="", editar="\n\nUn **administrador** puede corregir una solicitud ya aceptada o rechazada: en su detalle (o en el de su envío), **Reiniciar solicitud** revierte lo que se movió y la deja como nueva para atenderla otra vez. **Cancelar traspaso** lo deshace en cualquier estado y lo deja anulado.")
 
 # ───────────────────────────── Clientes y cuentas ─────────────────────────────
 CLIENTES = """## Clientes

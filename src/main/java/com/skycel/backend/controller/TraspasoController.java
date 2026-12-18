@@ -57,6 +57,17 @@ public class TraspasoController {
         return ResponseEntityBuilder.updated(traspasoService.editarSolicitud(id, request, user.getUsername()), "solicitud");
     }
 
+    @Operation(summary = "Editar un envío directo (administrador)",
+            description = "Regresa la mercancía a la tienda origen y la vuelve a enviar como quedó corregida (tienda, productos y cantidades), " +
+                    "aunque ya se hubiera recibido. No aplica a un envío que salió de una solicitud: ese se corrige editando la solicitud.")
+    @SecurityRequirement(name = "Bearer Authentication")
+    @PutMapping("/{id}/envio")
+    @PreAuthorize("@permisos.tiene('TRASPASOS')")
+    public ResponseEntity<StandardApiResponse<TraspasoResponseDto>> editarEnvio(
+            @PathVariable Integer id, @Valid @RequestBody EnvioRequestDto request, @AuthenticationPrincipal UserDetails user) {
+        return ResponseEntityBuilder.updated(traspasoService.editarEnvio(id, request, user.getUsername()), "envío");
+    }
+
     @Operation(summary = "Reabrir un traspaso ya resuelto (administrador)",
             description = "Revierte el movimiento de mercancía (aunque ya se haya recibido, si lo recibido sigue en la tienda destino) y deja la " +
                     "solicitud como nueva para editarla y aceptarla otra vez. Un envío sin solicitud solo se anula.")
@@ -146,6 +157,16 @@ public class TraspasoController {
     public ResponseEntity<StandardApiResponse<TraspasoResponseDto>> anular(
             @PathVariable Integer id, @AuthenticationPrincipal UserDetails user) {
         return ResponseEntityBuilder.updated(traspasoService.anular(id, user.getUsername()), "traspaso");
+    }
+
+    @Operation(summary = "Cancelar un traspaso en cualquier estado (administrador)",
+            description = "Deshace lo que se haya movido (aunque ya se hubiera recibido) y anula el envío y la solicitud de la que salió.")
+    @SecurityRequirement(name = "Bearer Authentication")
+    @PostMapping("/{id}/cancelar")
+    @PreAuthorize("@permisos.tiene('TRASPASOS')")
+    public ResponseEntity<StandardApiResponse<TraspasoResponseDto>> cancelar(
+            @PathVariable Integer id, @AuthenticationPrincipal UserDetails user) {
+        return ResponseEntityBuilder.updated(traspasoService.cancelar(id, user.getUsername()), "traspaso");
     }
 
     @Operation(summary = "Consultar un traspaso")

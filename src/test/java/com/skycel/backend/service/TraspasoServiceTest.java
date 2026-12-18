@@ -756,6 +756,152 @@ class TraspasoServiceTest {
                     .when(detalleRepository).deleteAll(org.mockito.ArgumentMatchers.<Iterable<TraspasoDetalle>>any());
         }
 
+        private RecepcionRequestDto noLlegaron(String codpro, String cantidad) {
+            RecepcionRequestDto.FaltanteDto f = new RecepcionRequestDto.FaltanteDto();
+            f.setCodpro(codpro);
+            f.setCantidad(new BigDecimal(cantidad));
+            RecepcionRequestDto dto = new RecepcionRequestDto();
+            dto.setFaltantes(List.of(f));
+            dto.setComentario("caja abierta");
+            return dto;
+        }
+
+        private void resolver(int idDetalle, String accion, String cantidad) {
+            ResolverFaltanteRequestDto dto = new ResolverFaltanteRequestDto();
+            dto.setAccion(accion);
+            dto.setCantidad(new BigDecimal(cantidad));
+            dto.setNota("revisado");
+            service.resolverFaltante(idDetalle, dto, "root");
+        }
+
+        @Test
+        @DisplayName("anular el envío de una solicitud aceptada la devuelve a «por atender»: no se queda aceptada sin nada en camino")
+        void anularElEnvioReabreLaSolicitud() {
+            enlazarEnvios();
+            Producto funda = stock("ACC-000001", almacen, accesorio, "40", negro);
+            int id = pedir(linea("ACC-000001", "12"));
+            TraspasoResponseDto envio = service.aceptar(id, null, "root");
+
+            service.anular(envio.getIdtraspaso(), "root");
+
+            assertThat(funda.getStock()).isEqualByComparingTo("40");
+            assertThat(traspasos.get(id).getEstado()).isEqualTo((byte) 1);
+            assertThat(traspasos.get(id).getUsuarioValida()).isNull();
+            assertThat(service.aceptar(id, null, "root")).isNotNull();   // se puede volver a atender
+        }
+
+        @Test
+        @DisplayName("reabrir lo recibido con faltantes: del destino sale lo que llegó, al origen vuelve también lo pendiente y la baja se queda perdida")
+        void reabrirConFaltantes() {
+            enlazarEnvios();
+            Producto funda = stock("ACC-000001", almacen, accesorio, "40", negro);
+            int id = pedir(linea("ACC-000001", "12"));
+            TraspasoResponseDto envio = service.aceptar(id, null, "root");
+            service.recibir(envio.getIdtraspaso(), noLlegaron("ACC-000001", "5"), "abigail");   // llegan 7
+            int renglon = detalles.stream().filter(d -> d.getTraspaso().getIdtraspaso().equals(envio.getIdtraspaso()))
+                    .findFirst().orElseThrow().getIddetalle();
+            resolver(renglon, "RECIBIDO_TARDE", "1");       // destino: 8
+            resolver(renglon, "REINTEGRADO_ORIGEN", "1");   // origen: 28 + 1
+            resolver(renglon, "BAJA", "1");                 // se perdió; quedan 2 sin resolver
+
+            TraspasoResponseDto r = service.reabrir(id, "root");
+
+            assertThat(r.getEstadoDisplay()).isEqualTo("Enviado");
+            assertThat(enTienda("ACC-000001", zocalo).getStock()).isEqualByComparingTo("0");
+            assertThat(funda.getStock()).isEqualByComparingTo("39");   // 40 menos la pieza dada de baja
+            assertThat(traspasos.get(envio.getIdtraspaso()).getActivo()).isFalse();
+        }
+
+        @Test
+        @DisplayName("editar un envío directo: conserva su número, regresa lo anterior y envía lo corregido, aunque ya se hubiera recibido")
+        void editarEnvioDirecto() {
+            enlazarEnvios();
+            Producto funda = stock("ACC-000001", almacen, accesorio, "40", negro);
+            int id = service.crearEnvio(envio(1, 2, linea("ACC-000001", "12")), "root").getIdtraspaso();
+            service.recibir(id, "abigail");
+
+            TraspasoResponseDto r = service.editarEnvio(id, envio(1, 2, linea("ACC-000001", "5")), "root");
+
+            assertThat(r.getIdtraspaso()).isEqualTo(id);
+            assertThat(r.getEstadoDisplay()).isEqualTo("Enviado");
+            assertThat(r.getLineas()).hasSize(1);
+            assertThat(r.getLineas().get(0).getCantidad()).isEqualByComparingTo("5");
+            assertThat(funda.getStock()).isEqualByComparingTo("35");
+            assertThat(enTienda("ACC-000001", zocalo).getStock()).isEqualByComparingTo("0");
+        }
+
+        @Test
+        @DisplayName("editar un envío con faltantes: el anterior queda anulado con su historial y el corregido lleva otro número")
+        void editarEnvioConFaltantes() {
+            enlazarEnvios();
+            Producto funda = stock("ACC-000001", almacen, accesorio, "40", negro);
+            int id = service.crearEnvio(envio(1, 2, linea("ACC-000001", "12")), "root").getIdtraspaso();
+            service.recibir(id, noLlegaron("ACC-000001", "2"), "abigail");
+
+            TraspasoResponseDto r = service.editarEnvio(id, envio(1, 2, linea("ACC-000001", "10")), "root");
+
+            assertThat(r.getIdtraspaso()).isNotEqualTo(id);
+            assertThat(traspasos.get(id).getActivo()).isFalse();
+            assertThat(funda.getStock()).isEqualByComparingTo("30");
+            assertThat(enTienda("ACC-000001", zocalo).getStock()).isEqualByComparingTo("0");
+        }
+
+        @Test
+        @DisplayName("editar un envío: solo un administrador, y el que salió de una solicitud se corrige por la solicitud")
+        void editarEnvioNoAplica() {
+            enlazarEnvios();
+            stock("ACC-000001", almacen, accesorio, "40", negro);
+            int directo = service.crearEnvio(envio(1, 2, linea("ACC-000001", "2")), "root").getIdtraspaso();
+            int deSolicitud = service.aceptar(pedir(linea("ACC-000001", "2")), null, "root").getIdtraspaso();
+
+            assertEstado(HttpStatus.FORBIDDEN, () -> service.editarEnvio(directo, envio(1, 2, linea("ACC-000001", "1")), "abigail"));
+            assertEstado(HttpStatus.BAD_REQUEST, () -> service.editarEnvio(deSolicitud, envio(1, 2, linea("ACC-000001", "1")), "root"));
+        }
+
+        @Test
+        @DisplayName("cancelar un envío directo ya recibido: la mercancía regresa y queda anulado")
+        void cancelarEnvioRecibido() {
+            enlazarEnvios();
+            Producto funda = stock("ACC-000001", almacen, accesorio, "40", negro);
+            int id = service.crearEnvio(envio(1, 2, linea("ACC-000001", "12")), "root").getIdtraspaso();
+            service.recibir(id, "abigail");
+
+            service.cancelar(id, "root");
+
+            assertThat(traspasos.get(id).getActivo()).isFalse();
+            assertThat(funda.getStock()).isEqualByComparingTo("40");
+            assertThat(enTienda("ACC-000001", zocalo).getStock()).isEqualByComparingTo("0");
+            assertEstado(HttpStatus.CONFLICT, () -> service.cancelar(id, "root"));
+        }
+
+        @Test
+        @DisplayName("cancelar desde el envío o desde la solicitud: quedan anulados los dos, vaya en camino o ya recibido")
+        void cancelarSolicitudYEnvio() {
+            enlazarEnvios();
+            Producto funda = stock("ACC-000001", almacen, accesorio, "40", negro);
+            int enCamino = pedir(linea("ACC-000001", "3"));
+            int envioEnCamino = service.aceptar(enCamino, null, "root").getIdtraspaso();
+            int recibida = pedir(linea("ACC-000001", "5"));
+            int envioRecibido = service.aceptar(recibida, null, "root").getIdtraspaso();
+            service.recibir(envioRecibido, noLlegaron("ACC-000001", "2"), "abigail");
+
+            service.cancelar(envioEnCamino, "root");
+            service.cancelar(recibida, "root");
+
+            for (int id : new int[]{enCamino, envioEnCamino, recibida, envioRecibido}) assertThat(traspasos.get(id).getActivo()).isFalse();
+            assertThat(funda.getStock()).isEqualByComparingTo("40");
+            assertThat(enTienda("ACC-000001", zocalo).getStock()).isEqualByComparingTo("0");
+        }
+
+        @Test
+        @DisplayName("cancelar: solo un administrador")
+        void cancelarSoloAdministrador() {
+            stock("ACC-000001", almacen, accesorio, "40", negro);
+            int id = service.crearEnvio(envio(1, 2, linea("ACC-000001", "2")), "root").getIdtraspaso();
+
+            assertEstado(HttpStatus.FORBIDDEN, () -> service.cancelar(id, "abigail"));
+        }
+
         @Test
         @DisplayName("reabrir (administrador): aunque ya se recibió, la mercancía regresa al origen, el envío se anula y la solicitud vuelve a quedar nueva")
         void reabrirUnTraspasoRecibido() {

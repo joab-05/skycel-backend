@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.text.Collator;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -87,10 +88,7 @@ public class TraspasoService {
         Tienda destino = tienda(dto.getCodtiDestino());
         validarDistintas(origen, destino);
 
-        List<LineaDespacho> lineas = dto.getLineas().stream()
-                .map(l -> new LineaDespacho(sinCodigo(l.getCodpro()) ? null : l.getCodpro().trim(), l.getCantidad(), l.getImeis()))
-                .collect(Collectors.toList());
-        return toDto(despachar(origen, destino, usuario, lineas, null));
+        return toDto(despachar(origen, destino, usuario, lineasDe(dto), null));
     }
 
     @Transactional
@@ -246,14 +244,93 @@ public class TraspasoService {
         if (t.getTipo() == TIPO_SOLICITUD) return toDto(reabrirSolicitud(t, usuario, username));
         Traspaso solicitud = t.getIdtraspasoRef() != null ? traspasoRepository.findById(t.getIdtraspasoRef()).orElse(null) : null;
         if (solicitud != null) return toDto(reabrirSolicitud(solicitud, usuario, username));
-        revertirEnvio(t, usuario, username);
+        revertirEnvio(t, usuario, username, "Se reabrió el traspaso");
         return toDto(t);
+    }
+
+    /**
+     * Un administrador cancela un traspaso en cualquier estado: se deshace lo que se haya movido y quedan anulados tanto el envío
+     * como la solicitud de la que salió, si la hay. No se vuelve a atender; para eso está reabrir.
+     */
+    @Transactional
+    public TraspasoResponseDto cancelar(Integer id, String username) {
+        Usuario usuario = usuarioPorUsername(username);
+        if (!esAdministrador(usuario)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo un administrador puede cancelar un traspaso en este estado.");
+        }
+        Traspaso t = obtenerActivo(id);
+        Traspaso solicitud = t.getTipo() == TIPO_SOLICITUD ? t
+                : t.getIdtraspasoRef() == null ? null : traspasoRepository.findById(t.getIdtraspasoRef()).orElse(null);
+        Traspaso envio = t.getTipo() == TIPO_ENVIO ? t
+                : traspasoRepository.findFirstByIdtraspasoRefAndTipoAndActivoTrue(t.getIdtraspaso(), TIPO_ENVIO).orElse(null);
+
+        if (envio != null) revertirEnvio(envio, usuario, username, "Se canceló el traspaso");
+        if (solicitud != null && Boolean.TRUE.equals(solicitud.getActivo())) {
+            solicitud.setActivo(false);
+            traspasoRepository.save(solicitud);
+        }
+        for (Integer codti : new LinkedHashSet<>(List.of(t.getTiendaOrigen().getCodti(), t.getTiendaDestino().getCodti()))) {
+            notificacionService.notificarTienda(codti, "TRASPASO_ENVIO",
+                    "Se canceló el traspaso #" + folioDe(t) + " (" + t.getTiendaOrigen().getNombre() + " → " + t.getTiendaDestino().getNombre() + ")",
+                    "#/traspaso/" + t.getIdtraspaso());
+        }
+        return toDto(t);
+    }
+
+    /**
+     * Un administrador corrige un envío que no salió de una solicitud (a quién va, productos y cantidades) en un solo paso:
+     * se regresa la mercancía a la tienda origen y se vuelve a enviar como quedó, que la destino tiene que recibir. Conserva
+     * su número, salvo que se haya recibido con faltantes: ese queda anulado con su historial y el corregido lleva uno nuevo.
+     */
+    @Transactional
+    public TraspasoResponseDto editarEnvio(Integer id, EnvioRequestDto dto, String username) {
+        Usuario usuario = usuarioPorUsername(username);
+        if (!esAdministrador(usuario)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Solo un administrador puede editar un envío ya creado.");
+        }
+        Traspaso t = obtenerActivo(id);
+        if (t.getTipo() != TIPO_ENVIO) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El traspaso " + id + " es una solicitud, no un envío.");
+        }
+        if (t.getIdtraspasoRef() != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Este envío salió de una solicitud: edite la solicitud.");
+        }
+        Tienda origen = t.getTiendaOrigen();
+        Tienda anterior = t.getTiendaDestino();
+        Tienda destino = tienda(dto.getCodtiDestino());
+        validarDistintas(origen, destino);
+        boolean conHistorial = Boolean.TRUE.equals(t.getConFaltantes());
+
+        revertirEnvio(t, usuario, username, "Se reabrió el traspaso");
+        if (!anterior.getCodti().equals(destino.getCodti())) {
+            notificacionService.notificarTienda(anterior.getCodti(), "TRASPASO_ENVIO",
+                    "El envío de " + origen.getNombre() + " (traspaso #" + folioDe(t) + ") se corrigió y ya no es para tu tienda",
+                    "#/traspaso/" + t.getIdtraspaso());
+        }
+        if (conHistorial) return toDto(despachar(origen, destino, usuario, lineasDe(dto), null));
+
+        detalleRepository.deleteAll(detalleRepository.findByTraspaso_IdtraspasoOrderByIddetalle(id));
+        detalleRepository.flush();
+        t.setActivo(true);
+        t.setEstado(ENVIADO);
+        t.setTiendaDestino(destino);
+        t.setUsuarioValida(null);
+        t.setComentarioRecepcion(null);
+        Traspaso guardado = traspasoRepository.save(t);
+        cargarEnvio(guardado, lineasDe(dto));
+        return toDto(guardado);
+    }
+
+    private List<LineaDespacho> lineasDe(EnvioRequestDto dto) {
+        return dto.getLineas().stream()
+                .map(l -> new LineaDespacho(sinCodigo(l.getCodpro()) ? null : l.getCodpro().trim(), l.getCantidad(), l.getImeis()))
+                .collect(Collectors.toList());
     }
 
     /** Deja la solicitud como nueva; si ya había generado un envío, lo revierte. Devuelve la solicitud ya guardada. */
     private Traspaso reabrirSolicitud(Traspaso s, Usuario usuario, String username) {
         traspasoRepository.findFirstByIdtraspasoRefAndTipoAndActivoTrue(s.getIdtraspaso(), TIPO_ENVIO)
-                .ifPresent(envio -> revertirEnvio(envio, usuario, username));
+                .ifPresent(envio -> revertirEnvio(envio, usuario, username, "Se reabrió el traspaso"));
         s.setEstado(ENVIADO);
         s.setUsuarioValida(null);
         s.setMotivoRechazo(null);
@@ -264,65 +341,82 @@ public class TraspasoService {
         return guardada;
     }
 
-    /** Anula un envío y regresa la mercancía a la tienda origen, esté en camino o ya recibido. */
-    private void revertirEnvio(Traspaso envio, Usuario usuario, String username) {
+    /**
+     * Anula un envío y regresa la mercancía a la tienda origen, esté en camino o ya recibido. Con faltantes: del destino sale
+     * lo que sí llegó, al origen vuelve además lo que seguía sin resolver, y lo que se dio de baja sigue perdido.
+     */
+    private void revertirEnvio(Traspaso envio, Usuario usuario, String username, String motivo) {
         if (envio.getEstado() == ENVIADO) {   // en camino: es lo mismo que anularlo
             anular(envio.getIdtraspaso(), username);
             return;
-        }
-        if (Boolean.TRUE.equals(envio.getConFaltantes())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "El envío " + folioDe(envio) + " se recibió con faltantes: resuélvelos (Faltantes) antes de reabrirlo.");
         }
         List<TraspasoDetalle> detalles = detalleRepository.findByTraspaso_IdtraspasoOrderByIddetalle(envio.getIdtraspaso());
         Tienda origen = envio.getTiendaOrigen();
         Tienda destino = envio.getTiendaDestino();
 
-        // Primero se comprueba que todo siga donde llegó; si algo ya se vendió o se movió, no se toca nada
+        // Primero se comprueba que todo lo que llegó siga ahí; si algo ya se vendió o se movió, no se toca nada
         List<String> problemas = new ArrayList<>();
+        Map<String, BigDecimal> llegaronPorCodigo = new LinkedHashMap<>();
         for (TraspasoDetalle d : detalles) {
+            if (llegoDe(d).signum() <= 0) continue;
             if (d.getImei() != null) {
                 ProductoImei pi = imeiDe(d);
                 boolean sigue = IMEI_DISPONIBLE.equals(pi.getEstado()) && pi.getTienda() != null && destino.getCodti().equals(pi.getTienda().getCodti());
                 if (!sigue) problemas.add("el equipo " + d.getImei() + " ya no está disponible en " + destino.getNombre() + " (estado: " + pi.getEstado() + ")");
             } else {
-                Producto enDestino = productoRepository.findByCodproAndTienda_Codti(d.getCodpro(), destino.getCodti()).orElse(null);
-                BigDecimal hay = enDestino == null ? BigDecimal.ZERO : stockDe(enDestino);
-                if (hay.compareTo(d.getCantidad()) < 0) {
-                    problemas.add(d.getCodpro() + ": llegaron " + d.getCantidad().stripTrailingZeros().toPlainString() + " y " + destino.getNombre()
-                            + " solo tiene " + hay.stripTrailingZeros().toPlainString());
-                }
+                llegaronPorCodigo.merge(d.getCodpro(), llegoDe(d), BigDecimal::add);
             }
         }
+        llegaronPorCodigo.forEach((codpro, llegaron) -> {
+            Producto enDestino = productoRepository.findByCodproAndTienda_Codti(codpro, destino.getCodti()).orElse(null);
+            BigDecimal hay = enDestino == null ? BigDecimal.ZERO : stockDe(enDestino);
+            if (hay.compareTo(llegaron) < 0) {
+                problemas.add(codpro + ": llegaron " + llegaron.stripTrailingZeros().toPlainString() + " y " + destino.getNombre()
+                        + " solo tiene " + hay.stripTrailingZeros().toPlainString());
+            }
+        });
         if (!problemas.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "No se puede reabrir: " + String.join("; ", problemas) + ". " + destino.getNombre() + " ya usó parte de lo que recibió.");
+                    "No se puede deshacer: " + String.join("; ", problemas) + ". " + destino.getNombre() + " ya usó parte de lo que recibió.");
         }
 
         String ref = "Traspaso #" + folioDe(envio);
         for (TraspasoDetalle d : detalles) {
+            BigDecimal llego = llegoDe(d);
+            BigDecimal sinResolver = pendienteDe(d);
             if (d.getImei() != null) {
+                if (llego.signum() <= 0 && sinResolver.signum() <= 0) continue;   // ya regresó al origen o se dio de baja
                 ProductoImei pi = imeiDe(d);
-                movimientoInventarioService.registrarEquipo(pi, -1, "TRASPASO_REVERSA", "Se reabrió el traspaso", ref);
+                if (llego.signum() > 0) movimientoInventarioService.registrarEquipo(pi, -1, "TRASPASO_REVERSA", motivo, ref);
                 pi.setTienda(origen);
                 pi.setEstado(IMEI_DISPONIBLE);
                 productoImeiRepository.save(pi);
-                movimientoInventarioService.registrarEquipo(pi, +1, "TRASPASO_REVERSA", "Se reabrió el traspaso", ref);
+                movimientoInventarioService.registrarEquipo(pi, +1, "TRASPASO_REVERSA", motivo, ref);
                 continue;
             }
-            Producto enDestino = productoDe(d.getCodpro(), destino.getCodti(), "la tienda destino");
-            BigDecimal antesDestino = stockDe(enDestino);
-            enDestino.setStock(antesDestino.subtract(d.getCantidad()));
-            productoRepository.save(enDestino);
-            movimientoInventarioService.registrar(enDestino, antesDestino, "TRASPASO_REVERSA", "Se reabrió el traspaso", ref);
-            Producto enOrigen = productoDe(d.getCodpro(), origen.getCodti(), "la tienda origen");
-            BigDecimal antesOrigen = stockDe(enOrigen);
-            enOrigen.setStock(antesOrigen.add(d.getCantidad()));
-            productoRepository.save(enOrigen);
-            movimientoInventarioService.registrar(enOrigen, antesOrigen, "TRASPASO_REVERSA", "Se reabrió el traspaso", ref);
+            if (llego.signum() > 0) {
+                Producto enDestino = productoDe(d.getCodpro(), destino.getCodti(), "la tienda destino");
+                BigDecimal antesDestino = stockDe(enDestino);
+                enDestino.setStock(antesDestino.subtract(llego));
+                productoRepository.save(enDestino);
+                movimientoInventarioService.registrar(enDestino, antesDestino, "TRASPASO_REVERSA", motivo, ref);
+            }
+            BigDecimal vuelve = llego.add(sinResolver);
+            if (vuelve.signum() > 0) {
+                Producto enOrigen = productoDe(d.getCodpro(), origen.getCodti(), "la tienda origen");
+                BigDecimal antesOrigen = stockDe(enOrigen);
+                enOrigen.setStock(antesOrigen.add(vuelve));
+                productoRepository.save(enOrigen);
+                movimientoInventarioService.registrar(enOrigen, antesOrigen, "TRASPASO_REVERSA", motivo, ref);
+            }
         }
         envio.setActivo(false);
         traspasoRepository.save(envio);
+    }
+
+    /** Lo que de verdad entró a la tienda destino de un renglón de un envío ya recibido. */
+    private BigDecimal llegoDe(TraspasoDetalle d) {
+        return d.getCantidadRecibida() != null ? d.getCantidadRecibida() : d.getCantidad();
     }
 
     // ── Envío: recibir / anular ──────────────────────────────────────────────
@@ -638,6 +732,16 @@ public class TraspasoService {
         }
 
         t.setActivo(false);
+        if (t.getTipo() == TIPO_ENVIO && t.getIdtraspasoRef() != null) {
+            // sin esto la solicitud se quedaba como «Aceptada» sin nada en camino y ya no se podía volver a atender
+            traspasoRepository.findById(t.getIdtraspasoRef())
+                    .filter(s -> s.getEstado() == ACEPTADA && Boolean.TRUE.equals(s.getActivo()))
+                    .ifPresent(s -> {
+                        s.setEstado(ENVIADO);
+                        s.setUsuarioValida(null);
+                        traspasoRepository.save(s);
+                    });
+        }
         return toDto(traspasoRepository.save(t));
     }
 
@@ -752,7 +856,14 @@ public class TraspasoService {
         Traspaso envio = traspasoRepository.save(Traspaso.builder()
                 .tipo(TIPO_ENVIO).tiendaOrigen(origen).tiendaDestino(destino)
                 .usuarioCrea(usuario).estado(ENVIADO).activo(true).idtraspasoRef(idRef).build());
+        cargarEnvio(envio, lineas);
+        return envio;
+    }
 
+    /** Saca del origen lo que va en el envío, lo anota como sus renglones y avisa a la tienda que lo va a recibir. */
+    private void cargarEnvio(Traspaso envio, List<LineaDespacho> lineas) {
+        Tienda origen = envio.getTiendaOrigen();
+        Tienda destino = envio.getTiendaDestino();
         Set<String> imeisEnElEnvio = new HashSet<>();
         for (LineaDespacho l : lineas) {
             List<String> imeis = l.imeis() == null ? List.of() : l.imeis();
@@ -817,10 +928,9 @@ public class TraspasoService {
             movimientoInventarioService.registrar(p, stock, "TRASPASO_SALIDA", null, "Traspaso #" + folioDe(envio));
         }
         notificacionService.notificarTienda(destino.getCodti(), "TRASPASO_ENVIO",
-                origen.getNombre() + (idRef != null ? " aceptó tu solicitud y te envió mercancía" : " te envió mercancía")
+                origen.getNombre() + (envio.getIdtraspasoRef() != null ? " aceptó tu solicitud y te envió mercancía" : " te envió mercancía")
                         + " (traspaso #" + folioDe(envio) + "): confírmala al recibirla",
                 "#/traspaso/" + envio.getIdtraspaso());
-        return envio;
     }
 
     /**
@@ -972,6 +1082,7 @@ public class TraspasoService {
                     .codpro(equipo != null ? null : e.getKey())
                     .idprodmaster(equipo != null ? equipo.getIdprodmaster() : null)
                     .nombreProducto(equipo != null ? equipo.getNombreBase() : p.map(x -> x.getProductoMaster().getNombreBase()).orElse(null))
+                    .modelo(equipo != null ? modeloDe(equipo) : p.map(x -> modeloDe(x.getProductoMaster())).orElse(null))
                     .tipoProducto(equipo != null ? equipo.getTipo().name() : p.map(x -> x.getProductoMaster().getTipo().name()).orElse(null))
                     .cantidad(e.getValue())
                     .imeis(imeisPorCodigo.get(e.getKey()))
@@ -1002,8 +1113,31 @@ public class TraspasoService {
                 .motivoRechazo(t.getMotivoRechazo())
                 .conFaltantes(Boolean.TRUE.equals(t.getConFaltantes()))
                 .comentarioRecepcion(t.getComentarioRecepcion())
-                .lineas(new ArrayList<>(lineas.values()))
+                .lineas(ordenadas(lineas.values()))
                 .build();
+    }
+
+    /** Juntos los del mismo modelo, en orden alfabético y, dentro de cada modelo, de mayor a menor cantidad. */
+    static List<TraspasoLineaResponseDto> ordenadas(Collection<TraspasoLineaResponseDto> lineas) {
+        Collator alfabetico = Collator.getInstance(Locale.forLanguageTag("es-MX"));
+        alfabetico.setStrength(Collator.PRIMARY);
+        List<TraspasoLineaResponseDto> orden = new ArrayList<>(lineas);
+        orden.sort(Comparator.comparing((TraspasoLineaResponseDto l) -> Objects.toString(l.getModelo(), ""), alfabetico::compare)
+                .thenComparing(TraspasoLineaResponseDto::getCantidad, Comparator.reverseOrder())
+                .thenComparing(l -> Objects.toString(l.getNombreProducto(), ""), alfabetico::compare));
+        return orden;
+    }
+
+    /** El nombre completo termina en el color (ver NombreArticulo): quitándolo queda el modelo. */
+    static String modeloDe(ProductoMaster m) {
+        String nombre = m.getNombreBase();
+        String color = m.getColor() != null ? m.getColor().getNombre() : null;
+        if (nombre == null || color == null || color.isBlank()) return nombre;
+        nombre = nombre.trim();
+        color = color.trim();
+        int corte = nombre.length() - color.length();
+        return corte > 0 && nombre.regionMatches(true, corte, color, 0, color.length()) && nombre.charAt(corte - 1) == ' '
+                ? nombre.substring(0, corte).trim() : nombre;
     }
 
     /** El folio de un traspaso: el de la solicitud de la que viene (si la hubo) o el suyo. */

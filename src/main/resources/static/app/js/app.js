@@ -6913,7 +6913,7 @@ async function pantallaTraspasoDetalle(id) {
       ${lineas.map(l => `
         <div class="detalle-fila">
           <span class="k">${escapar(l.nombreProducto)}<br><span class="ayuda">${[l.codpro ? escapar(l.codpro) : '', ...(l.imeis || []).map(escapar)].filter(Boolean).join(' · ')}</span></span>
-          <span class="v">× ${Number(l.cantidad)}${esEnvio && t.estado === 2 && l.cantidadRecibida != null ? ' (llegó ' + Number(l.cantidadRecibida) + ')' : ''}</span>
+          <span class="v" style="white-space:nowrap; margin-left:12px;">× ${Number(l.cantidad)}${esEnvio && t.estado === 2 && l.cantidadRecibida != null ? ' (llegó ' + Number(l.cantidadRecibida) + ')' : ''}</span>
         </div>
         ${Number(l.faltantePendiente) > 0 ? `<div class="ayuda" style="color:#b91c1c;">${ic('triangle-alert')} Faltan por resolver: ${Number(l.faltantePendiente)}</div>` : ''}`).join('')}
       <div class="ayuda" style="margin-top:10px;">Lo creó ${escapar(t.nombreCrea || '')} · ${formatoFecha(t.fechaCreacion)}</div>
@@ -7037,7 +7037,7 @@ async function pantallaTraspasoDetalle(id) {
   }
 
   // ── Anular (quien lo creó, mientras no se resuelva) ──
-  if (abierto && soyOrigen) {
+  if (abierto && soyOrigen && !SUPERIOR.includes(s.rol)) {
     acciones.insertAdjacentHTML('beforeend', `
       <div class="tarjeta">
         <button id="tr-anular" class="btn btn-rojo">${ic('ban')} Anular ${esEnvio ? 'envío' : 'solicitud'}</button>
@@ -7049,6 +7049,41 @@ async function pantallaTraspasoDetalle(id) {
       try {
         await api('POST', `/api/traspasos/${id}/anular`);
         refrescar('Traspaso anulado.');
+      } catch (err) { fallo(err, e.target); }
+    };
+  }
+
+  // ── Reiniciar (administrador): una solicitud aceptada o rechazada, desde ella o desde su envío ──
+  if (SUPERIOR.includes(s.rol) && t.activo && (esEnvio ? t.idtraspasoRef != null : !abierto)) {
+    acciones.insertAdjacentHTML('beforeend', `
+      <div class="tarjeta">
+        <button id="tr-reiniciar" class="btn btn-ambar">${ic('rotate-ccw')} Reiniciar solicitud</button>
+        <div class="ayuda">Para corregir un error: la mercancía que se movió regresa y la solicitud queda como nueva, para atenderla otra vez.</div>
+      </div>`);
+    document.getElementById('tr-reiniciar').onclick = async (e) => {
+      if (!confirm('¿Reiniciar la solicitud? Se revierte lo que ya se movió, si la otra tienda no lo ha usado.')) return;
+      e.target.disabled = true;
+      try {
+        const sol = await api('POST', `/api/traspasos/${id}/reabrir`);
+        mostrarMensaje(root, 'Solicitud reiniciada: vuelve a estar por atender.', 'ok');
+        setTimeout(() => { if (sol.idtraspaso === t.idtraspaso) pantallaTraspasoDetalle(id); else navegar('#/traspaso/' + sol.idtraspaso); }, 900);
+      } catch (err) { fallo(err, e.target); }
+    };
+  }
+
+  // ── Cancelar (administrador): en cualquier estado ──
+  if (SUPERIOR.includes(s.rol) && t.activo) {
+    acciones.insertAdjacentHTML('beforeend', `
+      <div class="tarjeta">
+        <button id="tr-cancelar" class="btn btn-rojo">${ic('ban')} Cancelar traspaso</button>
+        <div class="ayuda">Deshace lo que se haya movido y lo deja anulado${t.idtraspasoRef != null || !esEnvio ? ', junto con su solicitud o envío' : ''}. No se puede recuperar.</div>
+      </div>`);
+    document.getElementById('tr-cancelar').onclick = async (e) => {
+      if (!confirm('¿Cancelar este traspaso? La mercancía que se movió regresa, si la otra tienda no la ha usado.')) return;
+      e.target.disabled = true;
+      try {
+        await api('POST', `/api/traspasos/${id}/cancelar`);
+        refrescar('Traspaso cancelado.');
       } catch (err) { fallo(err, e.target); }
     };
   }
@@ -7160,9 +7195,22 @@ async function pantallaTraspasoNuevo(tipo) {
     dibujarLineas();
   });
 
+  // Juntos los del mismo modelo (el nombre sin el color), en orden alfabético y de mayor a menor cantidad, como los ordena el servidor
+  function ordenarLineas() {
+    const modeloDe = (p) => {
+      const nombre = String(p.nombreProductoMaster || '').trim(), color = String(p.color?.nombre || '').trim();
+      return color && nombre.toLowerCase().endsWith(' ' + color.toLowerCase()) ? nombre.slice(0, -color.length).trim() : nombre;
+    };
+    const piezas = (l) => esEquipoTipo(l.p.tipo) ? l.imeis.length : Number(l.cantidad) || 0;
+    const alfabetico = (a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' });
+    lineas.sort((a, b) => alfabetico(modeloDe(a.p), modeloDe(b.p)) || piezas(b) - piezas(a)
+      || alfabetico(String(a.p.nombreProductoMaster), String(b.p.nombreProductoMaster)));
+  }
+
   function dibujarLineas() {
     const cont = document.getElementById('tn-lineas');
     if (lineas.length === 0) { cont.innerHTML = '<div class="vacio">Busca y toca un producto para agregarlo.</div>'; return; }
+    ordenarLineas();
     cont.innerHTML = lineas.map((l, i) => `
       <div class="orden-item">
         <div class="orden-cab">

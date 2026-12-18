@@ -13,6 +13,8 @@ public class TraspasoLineaResponseDto {
     /** Solo equipos: el artículo (un equipo no lleva código). */
     private Integer idprodmaster;
     private String nombreProducto;
+    /** El nombre sin el color: con esto se juntan los artículos del mismo modelo. */
+    private String modelo;
     /** CELULAR (equipo), ACCESORIO o SERVICIO */
     private String tipoProducto;
     private BigDecimal cantidad;
